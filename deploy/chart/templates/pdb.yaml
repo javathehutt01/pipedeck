@@ -1,0 +1,21 @@
+{{- if and .Values.podDisruptionBudget.enabled (eq .Values.state "postgres") }}
+{{- range $component := tuple "server" "worker" }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "pipedeck.fullname" $ }}-{{ $component }}
+  labels:
+    {{- include "pipedeck.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  # Um por vez. Com minAvailable, uma réplica só travaria a manutenção do nó para sempre.
+  maxUnavailable: 1
+  # Um pod que já não responde pode sair.
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  selector:
+    matchLabels:
+      {{- include "pipedeck.selector" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $component }}
+{{- end }}
+{{- end }}

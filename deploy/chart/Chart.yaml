@@ -1,0 +1,12 @@
+apiVersion: v2
+name: pipedeck
+description: Pipelines de dados com entrada, etapas e saída, em um binário só.
+type: application
+# A versão real entra no "helm package" durante o lançamento.
+version: 0.0.0
+appVersion: latest
+kubeVersion: ">=1.29.0-0"
+home: https://github.com/javathehutt01/pipedeck
+sources: [https://github.com/javathehutt01/pipedeck]
+keywords: [cdc, etl, postgres, mysql, kafka, bigquery]
+icon: https://raw.githubusercontent.com/javathehutt01/pipedeck/main/web/public/favicon-512.png

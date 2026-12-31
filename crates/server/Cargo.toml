@@ -1,0 +1,61 @@
+[package]
+name = "pipedeck-server"
+description = "API, acesso, agenda e supervisão dos pipelines"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+pipedeck-core.workspace = true
+pipedeck-engine.workspace = true
+async-trait.workspace = true
+chrono.workspace = true
+futures.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+aes-gcm.workspace = true
+ahash.workspace = true
+argon2.workspace = true
+arrow.workspace = true
+axum.workspace = true
+axum-extra.workspace = true
+base64.workspace = true
+bytes.workspace = true
+chrono-tz.workspace = true
+croner.workspace = true
+hmac.workspace = true
+metrics.workspace = true
+metrics-exporter-prometheus.workspace = true
+opentelemetry.workspace = true
+opentelemetry_sdk.workspace = true
+opentelemetry-otlp.workspace = true
+rand.workspace = true
+regex.workspace = true
+rust-embed.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+subtle.workspace = true
+sysinfo.workspace = true
+tokio-stream.workspace = true
+tower.workspace = true
+tower-http.workspace = true
+tracing-opentelemetry.workspace = true
+tracing-subscriber.workspace = true
+url.workspace = true
+uuid.workspace = true
+zeroize.workspace = true
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[dev-dependencies]
+pipedeck-engine = { workspace = true, features = ["testkit"] }
+reqwest.workspace = true
+tempfile.workspace = true

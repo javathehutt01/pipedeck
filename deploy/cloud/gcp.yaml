@@ -1,0 +1,40 @@
+# Valores para o GKE. O comando "make deploy CLOUD=gcp" usa este arquivo.
+state: postgres
+
+worker:
+  autoscaling: { enabled: true, minReplicas: 2, maxReplicas: 6 }
+
+service:
+  annotations:
+    cloud.google.com/neg: '{"ingress": true}'
+    cloud.google.com/backend-config: '{"default": "pipedeck"}'
+
+ingress:
+  annotations:
+    kubernetes.io/ingress.class: gce
+    networking.gke.io/managed-certificates: pipedeck
+    networking.gke.io/v1beta1.FrontendConfig: pipedeck
+
+# O balanceador do Google fala com os pods a partir destas duas redes.
+trustedProxies: [130.211.0.0/22, 35.191.0.0/16]
+
+extraObjects:
+  # O padrão é cortar cada resposta em 30 s, e a tela recebe os eventos por uma resposta que fica aberta.
+  - apiVersion: cloud.google.com/v1
+    kind: BackendConfig
+    metadata: { name: pipedeck }
+    spec:
+      timeoutSec: 3600
+      connectionDraining: { drainingTimeoutSec: 30 }
+      healthCheck: { type: HTTP, requestPath: /readyz, port: 8090 }
+  - apiVersion: networking.gke.io/v1beta1
+    kind: FrontendConfig
+    metadata: { name: pipedeck }
+    spec:
+      redirectToHttps: { enabled: true }
+  # O Google emite o certificado depois que o DNS aponta para o endereço do Ingress.
+  - apiVersion: networking.gke.io/v1
+    kind: ManagedCertificate
+    metadata: { name: pipedeck }
+    spec:
+      domains: ["{{ .Values.ingress.host }}"]

@@ -1,0 +1,38 @@
+{{- $component := ternary "server" "all" (eq .Values.state "postgres") -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "pipedeck.fullname" . }}
+  labels: {{- include "pipedeck.labels" . | nindent 4 }}
+  {{- with .Values.service.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "pipedeck.selector" . | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+      {{- with .Values.service.nodePort }}
+      nodePort: {{ . }}
+      {{- end }}
+---
+# As métricas ficam em outro serviço, para não saírem junto com a tela. Ele junta servidores e workers.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "pipedeck.fullname" . }}-metrics
+  labels:
+    {{- include "pipedeck.labels" . | nindent 4 }}
+    pipedeck.dev/port: metrics
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector: {{- include "pipedeck.selector" . | nindent 4 }}
+  ports:
+    - name: metrics
+      port: 9090
+      targetPort: metrics

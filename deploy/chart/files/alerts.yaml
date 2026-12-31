@@ -1,0 +1,108 @@
+# Alertas do Pipedeck, para o Prometheus. O chart e o compose usam este arquivo.
+# Os testes ficam em deploy/dev/alerts.test.yaml, e o conserto de cada um em docs/guides/operations.md.
+groups:
+  - name: pipedeck
+    rules:
+      - alert: PipedeckForaDoAr
+        expr: absent(pipedeck_build_info)
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: Nenhum processo do Pipedeck responde
+          description: O Prometheus não lê as métricas há 5 minutos. Os pipelines podem estar parados.
+          runbook_url: https://github.com/javathehutt01/pipedeck/blob/main/docs/guides/operations.md#o-que-acontece-quando-algo-cai
+
+      - alert: PipedeckBancoDeEstadoForaDoAr
+        expr: max(pipedeck_state_up) == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: O Pipedeck não alcança o banco de estado
+          description: Sem o banco, os workers param por segurança e a tela não abre. Tudo volta com ele.
+          runbook_url: https://github.com/javathehutt01/pipedeck/blob/main/docs/guides/operations.md#o-que-acontece-quando-algo-cai
+
+      - alert: PipedeckPipelineParou
+        expr: max by (pipeline) (pipedeck_pipeline_phase{phase="failed"}) == 1
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: O pipeline {{ $labels.pipeline }} parou e precisa de uma pessoa
+          description: O motivo e o conserto estão na página do pipeline. A posição está guardada.
+          runbook_url: https://github.com/javathehutt01/pipedeck/blob/main/docs/guides/operations.md#erros-de-um-pipeline
+
+      - alert: PipedeckPipelineTentaDeNovo
+        expr: max by (pipeline) (pipedeck_pipeline_phase{phase="retrying"}) == 1
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: O pipeline {{ $labels.pipeline }} falha há 15 minutos
+          description: Uma falha passageira não passou. Teste a conexão dos dois conectores.
+          runbook_url: https://github.com/javathehutt01/pipedeck/blob/main/docs/guides/operations.md#não-alcança-o-endereço
+
+      - alert: PipedeckSemWorkerLivre
+        expr: max by (pipeline) (pipedeck_pipeline_phase{phase="queued"}) == 1
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: O pipeline {{ $labels.pipeline }} espera um worker há 5 minutos
+          description: Os workers estão cheios ou fora do ar. Suba mais um worker ou aumente a capacidade.
+          runbook_url: https://github.com/javathehutt01/pipedeck/blob/main/docs/guides/operations.md#espera-um-worker-com-vaga
+
+      # O atraso só vale para quem está rodando: um pipeline parado a pedido não é um problema.
+      - alert: PipedeckAtraso
+        expr: |
+          max by (pipeline) (pipedeck_pipeline_lag_seconds) > 600
+          and on (pipeline) max by (pipeline) (pipedeck_pipeline_phase{phase="running"}) == 1
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: O pipeline {{ $labels.pipeline }} está atrasado
+          description: O destino está {{ $value | humanizeDuration }} atrás da origem.
+          runbook_url: https://github.com/javathehutt01/pipedeck/blob/main/docs/guides/operations.md#o-atraso-cresce
+
+      # Fica aceso até alguém resolver. Um increase() sobre o contador perderia a primeira recusa.
+      - alert: PipedeckFilaDeErros
+        expr: max by (pipeline) (pipedeck_dead_letters) > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: O pipeline {{ $labels.pipeline }} tem registros na fila de erros
+          description: "{{ $value }} registros não chegaram ao destino. A fila mostra o motivo de cada um."
+          runbook_url: https://github.com/javathehutt01/pipedeck/blob/main/docs/guides/operations.md#a-fila-de-erros-passou-do-limite
+
+      - alert: PipedeckCargaNaoComecou
+        expr: time() - max by (pipeline) (pipedeck_next_run_timestamp_seconds) > 900
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: A carga agendada de {{ $labels.pipeline }} não começou
+          description: A hora da carga passou há mais de 15 minutos. Veja se há servidores e workers no ar.
+          runbook_url: https://github.com/javathehutt01/pipedeck/blob/main/docs/guides/operations.md#espera-um-worker-com-vaga
+
+      - alert: PipedeckWorkersQuaseCheios
+        expr: sum(pipedeck_worker_pipelines) / sum(pipedeck_worker_capacity) > 0.9
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: Os workers estão quase cheios
+          description: "{{ $value | humanizePercentage }} das vagas estão em uso. Se um worker cair, os outros não têm lugar."
+          runbook_url: https://github.com/javathehutt01/pipedeck/blob/main/docs/guides/operations.md#espera-um-worker-com-vaga
+
+      - alert: PipedeckPosseInstavel
+        expr: sum(increase(pipedeck_leases_lost_total[30m])) > 3
+        labels: { severity: warning }
+        annotations:
+          summary: Os workers perdem pipelines uns para os outros
+          description: Um worker perde a posse quando não alcança o banco de estado em 15 segundos. Confira o banco e a rede.
+          runbook_url: https://github.com/javathehutt01/pipedeck/blob/main/docs/guides/operations.md#o-que-acontece-quando-algo-cai
+
+      - alert: PipedeckErrosNaApi
+        expr: |
+          sum(rate(pipedeck_http_request_seconds_count{status=~"5.."}[5m]))
+          / sum(rate(pipedeck_http_request_seconds_count[5m])) > 0.05
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: A API devolve erros
+          description: "{{ $value | humanizePercentage }} das respostas são erro do servidor. Procure o request_id no log."
+          runbook_url: https://github.com/javathehutt01/pipedeck/blob/main/docs/guides/operations.md#log

@@ -1,0 +1,3200 @@
+{
+  "drivers": [
+    {
+      "kind": "postgres",
+      "label": "PostgreSQL",
+      "category": "database",
+      "roles": [
+        "source",
+        "destination"
+      ],
+      "reads": "Copia as tabelas e depois segue cada inserção, alteração e exclusão pelo log do banco.",
+      "writes": "Cria as tabelas e grava por chave, com dados e posição na mesma transação.",
+      "source_guarantee": "Nenhuma mudança se perde, e a ordem de cada chave é a do banco. Se a cópia de uma tabela sem chave primária cai no meio, ela recomeça do início, e o destino pode receber linhas repetidas.",
+      "destination_guarantee": "Cada mudança entra exatamente uma vez. Sem chave, uma alteração vira outra linha.",
+      "object_name": "tabela",
+      "object_name_plural": "tabelas",
+      "fields": [
+        {
+          "name": "host",
+          "label": "Endereço",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "O nome precisa resolver na rede onde o Pipedeck roda.",
+          "placeholder": "banco.empresa.interna",
+          "advanced": false
+        },
+        {
+          "name": "port",
+          "label": "Porta",
+          "kind": "number",
+          "required": false,
+          "secret": false,
+          "default": "5432",
+          "choices": [],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "database",
+          "label": "Banco",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "user",
+          "label": "Usuário",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "password",
+          "label": "Senha",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "default": "",
+          "choices": [],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "sslmode",
+          "label": "TLS",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "prefer",
+          "choices": [
+            {
+              "value": "disable",
+              "label": "Sem TLS"
+            },
+            {
+              "value": "prefer",
+              "label": "Com TLS, se o servidor aceitar"
+            },
+            {
+              "value": "require",
+              "label": "Sempre com TLS, sem conferir o servidor"
+            },
+            {
+              "value": "verify-full",
+              "label": "Sempre com TLS, e confere o servidor"
+            }
+          ],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "ca",
+          "label": "Certificado da CA",
+          "kind": "multiline",
+          "required": false,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "Vazio usa as autoridades públicas. Um banco com CA própria, como o do Amazon RDS, precisa do certificado.",
+          "placeholder": "",
+          "when": {
+            "field": "sslmode",
+            "values": [
+              "verify-full"
+            ]
+          },
+          "advanced": false
+        },
+        {
+          "name": "schema",
+          "label": "Esquema",
+          "kind": "text",
+          "required": false,
+          "secret": false,
+          "default": "public",
+          "choices": [],
+          "help": "Vale para uma tabela sem esquema no nome, e para a tabela de controle do Pipedeck.",
+          "placeholder": "",
+          "advanced": false,
+          "role": "destination"
+        }
+      ],
+      "source_options": [
+        {
+          "name": "initial_copy",
+          "label": "Carga inicial",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "copy",
+          "choices": [
+            {
+              "value": "copy",
+              "label": "Copiar o que já existe e seguir as mudanças"
+            },
+            {
+              "value": "skip",
+              "label": "Só as mudanças novas"
+            }
+          ],
+          "help": "Só vale no contínuo. O batch sempre copia tudo.",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "readers",
+          "label": "Leituras em paralelo",
+          "kind": "number",
+          "required": false,
+          "secret": false,
+          "default": "4",
+          "choices": [],
+          "help": "Conexões que a cópia abre, de 1 a 16. Mais conexões copiam mais rápido e pesam mais na origem.",
+          "placeholder": "",
+          "advanced": true
+        }
+      ],
+      "destination_options": [],
+      "capabilities": {
+        "cdc": true,
+        "continuous": true,
+        "batch": true,
+        "reads_deletes": true,
+        "writes_deletes": true,
+        "transactional": true,
+        "mirror_deletes": true,
+        "verify": true
+      },
+      "source_setup": "1. Defina `wal_level = logical` e reinicie o banco.\n2. Defina `max_slot_wal_keep_size` com um valor que o disco suporta.\n3. Crie o usuário:\n\n```sql\nCREATE ROLE pipedeck WITH LOGIN REPLICATION PASSWORD '...';\nGRANT USAGE ON SCHEMA public TO pipedeck;\nGRANT SELECT ON ALL TABLES IN SCHEMA public TO pipedeck;\n```\n\n4. Se o usuário não é dono das tabelas, crie a publicação antes. O nome é `pipedeck_` mais o nome curto do pipeline, com `_` no lugar de `-`:\n\n```sql\nCREATE PUBLICATION pipedeck_pedidos FOR TABLE public.pedidos, public.clientes WITH (publish_via_partition_root = true);\n```\n\nO batch só precisa do `GRANT`, e aceita uma réplica de leitura.",
+      "destination_setup": "O usuário precisa criar tabelas no esquema:\n\n```sql\nGRANT USAGE, CREATE ON SCHEMA public TO pipedeck;\n```\n\nO Pipedeck guarda a posição de cada pipeline na tabela `_pipedeck_commits`. Não apague essa tabela."
+    },
+    {
+      "kind": "cloudsql_postgres",
+      "label": "Cloud SQL para PostgreSQL",
+      "category": "database",
+      "roles": [
+        "source",
+        "destination"
+      ],
+      "reads": "Copia as tabelas e depois segue cada inserção, alteração e exclusão pelo log do banco.",
+      "writes": "Cria as tabelas e grava por chave, com dados e posição na mesma transação.",
+      "source_guarantee": "Nenhuma mudança se perde, e a ordem de cada chave é a do banco. Se a cópia de uma tabela sem chave primária cai no meio, ela recomeça do início, e o destino pode receber linhas repetidas.",
+      "destination_guarantee": "Cada mudança entra exatamente uma vez. Sem chave, uma alteração vira outra linha.",
+      "object_name": "tabela",
+      "object_name_plural": "tabelas",
+      "fields": [
+        {
+          "name": "host",
+          "label": "IP da instância",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "Use o IP privado, na mesma rede do Pipedeck, ou libere o IP de saída dele.",
+          "placeholder": "10.20.0.3",
+          "advanced": false
+        },
+        {
+          "name": "port",
+          "label": "Porta",
+          "kind": "number",
+          "required": false,
+          "secret": false,
+          "default": "5432",
+          "choices": [],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "database",
+          "label": "Banco",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "user",
+          "label": "Usuário",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "password",
+          "label": "Senha",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "default": "",
+          "choices": [],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "sslmode",
+          "label": "TLS",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "require",
+          "choices": [
+            {
+              "value": "disable",
+              "label": "Sem TLS"
+            },
+            {
+              "value": "prefer",
+              "label": "Com TLS, se o servidor aceitar"
+            },
+            {
+              "value": "require",
+              "label": "Sempre com TLS, sem conferir o servidor"
+            },
+            {
+              "value": "verify-full",
+              "label": "Sempre com TLS, e confere o servidor"
+            }
+          ],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "ca",
+          "label": "Certificado da CA",
+          "kind": "multiline",
+          "required": false,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "Baixe o certificado da instância no console do Google Cloud. O endereço precisa ser o nome DNS dela.",
+          "placeholder": "",
+          "when": {
+            "field": "sslmode",
+            "values": [
+              "verify-full"
+            ]
+          },
+          "advanced": false
+        },
+        {
+          "name": "schema",
+          "label": "Esquema",
+          "kind": "text",
+          "required": false,
+          "secret": false,
+          "default": "public",
+          "choices": [],
+          "help": "Vale para uma tabela sem esquema no nome, e para a tabela de controle do Pipedeck.",
+          "placeholder": "",
+          "advanced": false,
+          "role": "destination"
+        }
+      ],
+      "source_options": [
+        {
+          "name": "initial_copy",
+          "label": "Carga inicial",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "copy",
+          "choices": [
+            {
+              "value": "copy",
+              "label": "Copiar o que já existe e seguir as mudanças"
+            },
+            {
+              "value": "skip",
+              "label": "Só as mudanças novas"
+            }
+          ],
+          "help": "Só vale no contínuo. O batch sempre copia tudo.",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "readers",
+          "label": "Leituras em paralelo",
+          "kind": "number",
+          "required": false,
+          "secret": false,
+          "default": "4",
+          "choices": [],
+          "help": "Conexões que a cópia abre, de 1 a 16. Mais conexões copiam mais rápido e pesam mais na origem.",
+          "placeholder": "",
+          "advanced": true
+        }
+      ],
+      "destination_options": [],
+      "capabilities": {
+        "cdc": true,
+        "continuous": true,
+        "batch": true,
+        "reads_deletes": true,
+        "writes_deletes": true,
+        "transactional": true,
+        "mirror_deletes": true,
+        "verify": true
+      },
+      "source_setup": "1. Ligue a flag `cloudsql.logical_decoding` na instância. Ela reinicia o banco.\n2. Ligue a flag `max_slot_wal_keep_size` com um valor que o disco suporta.\n3. Crie o usuário:\n\n```sql\nCREATE ROLE pipedeck WITH LOGIN REPLICATION PASSWORD '...';\nGRANT USAGE ON SCHEMA public TO pipedeck;\nGRANT SELECT ON ALL TABLES IN SCHEMA public TO pipedeck;\n```\n\n4. Se o usuário não é dono das tabelas, crie a publicação antes. O nome é `pipedeck_` mais o nome curto do pipeline, com `_` no lugar de `-`:\n\n```sql\nCREATE PUBLICATION pipedeck_pedidos FOR TABLE public.pedidos, public.clientes WITH (publish_via_partition_root = true);\n```\n\nO batch só precisa do `GRANT`, e aceita uma réplica de leitura.",
+      "destination_setup": "O usuário precisa criar tabelas no esquema:\n\n```sql\nGRANT USAGE, CREATE ON SCHEMA public TO pipedeck;\n```\n\nO Pipedeck guarda a posição de cada pipeline na tabela `_pipedeck_commits`. Não apague essa tabela."
+    },
+    {
+      "kind": "mysql",
+      "label": "MySQL",
+      "category": "database",
+      "roles": [
+        "source",
+        "destination"
+      ],
+      "reads": "Copia as tabelas e depois segue cada inserção, alteração e exclusão pelo binlog.",
+      "writes": "Cria as tabelas e grava por chave, com dados e posição na mesma transação.",
+      "source_guarantee": "Nenhuma mudança se perde, e a ordem de cada chave é a do banco. Se a cópia de uma tabela sem chave primária cai no meio, ela recomeça do início, e o destino pode receber linhas repetidas.",
+      "destination_guarantee": "Cada mudança entra exatamente uma vez. Sem chave, uma alteração vira outra linha.",
+      "object_name": "tabela",
+      "object_name_plural": "tabelas",
+      "fields": [
+        {
+          "name": "host",
+          "label": "Endereço",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "O nome precisa resolver na rede onde o Pipedeck roda.",
+          "placeholder": "banco.empresa.interna",
+          "advanced": false
+        },
+        {
+          "name": "port",
+          "label": "Porta",
+          "kind": "number",
+          "required": false,
+          "secret": false,
+          "default": "3306",
+          "choices": [],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "database",
+          "label": "Banco",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "user",
+          "label": "Usuário",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "password",
+          "label": "Senha",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "default": "",
+          "choices": [],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "tls",
+          "label": "TLS",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "preferred",
+          "choices": [
+            {
+              "value": "disabled",
+              "label": "Sem TLS"
+            },
+            {
+              "value": "preferred",
+              "label": "Com TLS, se o servidor aceitar"
+            },
+            {
+              "value": "required",
+              "label": "Sempre com TLS, sem conferir o servidor"
+            },
+            {
+              "value": "verify_identity",
+              "label": "Sempre com TLS, e confere o servidor"
+            }
+          ],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "ca",
+          "label": "Certificado da CA",
+          "kind": "multiline",
+          "required": false,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "Vazio usa as autoridades públicas. Um banco com CA própria, como o do Amazon RDS, precisa do certificado.",
+          "placeholder": "",
+          "when": {
+            "field": "tls",
+            "values": [
+              "verify_identity"
+            ]
+          },
+          "advanced": false
+        }
+      ],
+      "source_options": [
+        {
+          "name": "initial_copy",
+          "label": "Carga inicial",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "copy",
+          "choices": [
+            {
+              "value": "copy",
+              "label": "Copiar o que já existe e seguir as mudanças"
+            },
+            {
+              "value": "skip",
+              "label": "Só as mudanças novas"
+            }
+          ],
+          "help": "Só vale no contínuo. O batch sempre copia tudo.",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "tinyint1",
+          "label": "TINYINT(1)",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "boolean",
+          "choices": [
+            {
+              "value": "boolean",
+              "label": "Sim ou não"
+            },
+            {
+              "value": "integer",
+              "label": "Número"
+            }
+          ],
+          "help": "O MySQL escreve BOOLEAN como TINYINT(1). Escolha número se a coluna guarda outros valores além de 0 e 1.",
+          "placeholder": "",
+          "advanced": true
+        },
+        {
+          "name": "zero_dates",
+          "label": "Data zero",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "reject",
+          "choices": [
+            {
+              "value": "reject",
+              "label": "Recusar a linha"
+            },
+            {
+              "value": "null",
+              "label": "Guardar vazio"
+            }
+          ],
+          "help": "0000-00-00 não existe no calendário, e outros bancos não guardam.",
+          "placeholder": "",
+          "advanced": true
+        },
+        {
+          "name": "times",
+          "label": "TIME",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "time",
+          "choices": [
+            {
+              "value": "time",
+              "label": "Hora do dia"
+            },
+            {
+              "value": "text",
+              "label": "Texto"
+            }
+          ],
+          "help": "TIME também guarda durações, de -838 h a 838 h. Escolha texto se a coluna guarda durações.",
+          "placeholder": "",
+          "advanced": true
+        },
+        {
+          "name": "readers",
+          "label": "Leituras em paralelo",
+          "kind": "number",
+          "required": false,
+          "secret": false,
+          "default": "4",
+          "choices": [],
+          "help": "Conexões que a cópia abre, de 1 a 16. Mais conexões copiam mais rápido e pesam mais na origem.",
+          "placeholder": "",
+          "advanced": true
+        }
+      ],
+      "destination_options": [],
+      "capabilities": {
+        "cdc": true,
+        "continuous": true,
+        "batch": true,
+        "reads_deletes": true,
+        "writes_deletes": true,
+        "transactional": true,
+        "mirror_deletes": true,
+        "verify": true
+      },
+      "source_setup": "1. Ponha estas linhas na configuração do servidor e reinicie:\n\n```ini\nserver_id = 1\nlog_bin = binlog\nbinlog_format = ROW\nbinlog_row_image = FULL\nbinlog_row_metadata = FULL\nbinlog_expire_logs_seconds = 604800\n```\n\n2. Se puder, ligue também o GTID (`gtid_mode = ON`). Com ele, o pipeline continua depois de uma troca do servidor principal.\n3. Crie o usuário:\n\n```sql\nCREATE USER 'pipedeck'@'%' IDENTIFIED BY '...';\nGRANT SELECT ON loja.* TO 'pipedeck'@'%';\nGRANT REPLICATION SLAVE, REPLICATION CLIENT, RELOAD ON *.* TO 'pipedeck'@'%';\n```\n\nCom o GTID ligado, `RELOAD` não é necessário. O batch só precisa do `SELECT`, e aceita uma réplica de leitura.\n\nO contínuo não lê um MariaDB. O batch lê.",
+      "destination_setup": "O usuário precisa criar tabelas no banco:\n\n```sql\nCREATE USER 'pipedeck'@'%' IDENTIFIED BY '...';\nGRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, CREATE TEMPORARY TABLES ON loja.* TO 'pipedeck'@'%';\n```\n\nO Pipedeck guarda a posição de cada pipeline na tabela `_pipedeck_commits`. Não apague essa tabela."
+    },
+    {
+      "kind": "cloudsql_mysql",
+      "label": "Cloud SQL para MySQL",
+      "category": "database",
+      "roles": [
+        "source",
+        "destination"
+      ],
+      "reads": "Copia as tabelas e depois segue cada inserção, alteração e exclusão pelo binlog.",
+      "writes": "Cria as tabelas e grava por chave, com dados e posição na mesma transação.",
+      "source_guarantee": "Nenhuma mudança se perde, e a ordem de cada chave é a do banco. Se a cópia de uma tabela sem chave primária cai no meio, ela recomeça do início, e o destino pode receber linhas repetidas.",
+      "destination_guarantee": "Cada mudança entra exatamente uma vez. Sem chave, uma alteração vira outra linha.",
+      "object_name": "tabela",
+      "object_name_plural": "tabelas",
+      "fields": [
+        {
+          "name": "host",
+          "label": "IP da instância",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "Use o IP privado, na mesma rede do Pipedeck, ou libere o IP de saída dele.",
+          "placeholder": "10.20.0.3",
+          "advanced": false
+        },
+        {
+          "name": "port",
+          "label": "Porta",
+          "kind": "number",
+          "required": false,
+          "secret": false,
+          "default": "3306",
+          "choices": [],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "database",
+          "label": "Banco",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "user",
+          "label": "Usuário",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "password",
+          "label": "Senha",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "default": "",
+          "choices": [],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "tls",
+          "label": "TLS",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "required",
+          "choices": [
+            {
+              "value": "disabled",
+              "label": "Sem TLS"
+            },
+            {
+              "value": "preferred",
+              "label": "Com TLS, se o servidor aceitar"
+            },
+            {
+              "value": "required",
+              "label": "Sempre com TLS, sem conferir o servidor"
+            },
+            {
+              "value": "verify_identity",
+              "label": "Sempre com TLS, e confere o servidor"
+            }
+          ],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "ca",
+          "label": "Certificado da CA",
+          "kind": "multiline",
+          "required": false,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "Baixe o certificado da instância no console do Google Cloud. O endereço precisa ser o nome DNS dela.",
+          "placeholder": "",
+          "when": {
+            "field": "tls",
+            "values": [
+              "verify_identity"
+            ]
+          },
+          "advanced": false
+        }
+      ],
+      "source_options": [
+        {
+          "name": "initial_copy",
+          "label": "Carga inicial",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "copy",
+          "choices": [
+            {
+              "value": "copy",
+              "label": "Copiar o que já existe e seguir as mudanças"
+            },
+            {
+              "value": "skip",
+              "label": "Só as mudanças novas"
+            }
+          ],
+          "help": "Só vale no contínuo. O batch sempre copia tudo.",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "tinyint1",
+          "label": "TINYINT(1)",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "boolean",
+          "choices": [
+            {
+              "value": "boolean",
+              "label": "Sim ou não"
+            },
+            {
+              "value": "integer",
+              "label": "Número"
+            }
+          ],
+          "help": "O MySQL escreve BOOLEAN como TINYINT(1). Escolha número se a coluna guarda outros valores além de 0 e 1.",
+          "placeholder": "",
+          "advanced": true
+        },
+        {
+          "name": "zero_dates",
+          "label": "Data zero",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "reject",
+          "choices": [
+            {
+              "value": "reject",
+              "label": "Recusar a linha"
+            },
+            {
+              "value": "null",
+              "label": "Guardar vazio"
+            }
+          ],
+          "help": "0000-00-00 não existe no calendário, e outros bancos não guardam.",
+          "placeholder": "",
+          "advanced": true
+        },
+        {
+          "name": "times",
+          "label": "TIME",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "time",
+          "choices": [
+            {
+              "value": "time",
+              "label": "Hora do dia"
+            },
+            {
+              "value": "text",
+              "label": "Texto"
+            }
+          ],
+          "help": "TIME também guarda durações, de -838 h a 838 h. Escolha texto se a coluna guarda durações.",
+          "placeholder": "",
+          "advanced": true
+        },
+        {
+          "name": "readers",
+          "label": "Leituras em paralelo",
+          "kind": "number",
+          "required": false,
+          "secret": false,
+          "default": "4",
+          "choices": [],
+          "help": "Conexões que a cópia abre, de 1 a 16. Mais conexões copiam mais rápido e pesam mais na origem.",
+          "placeholder": "",
+          "advanced": true
+        }
+      ],
+      "destination_options": [],
+      "capabilities": {
+        "cdc": true,
+        "continuous": true,
+        "batch": true,
+        "reads_deletes": true,
+        "writes_deletes": true,
+        "transactional": true,
+        "mirror_deletes": true,
+        "verify": true
+      },
+      "source_setup": "1. Ligue os backups automáticos e a recuperação pontual na instância. Isso liga o binlog.\n2. Ligue a flag `binlog_row_metadata` com o valor `FULL`.\n3. Crie o usuário:\n\n```sql\nCREATE USER 'pipedeck'@'%' IDENTIFIED BY '...';\nGRANT SELECT ON loja.* TO 'pipedeck'@'%';\nGRANT REPLICATION SLAVE, REPLICATION CLIENT, RELOAD ON *.* TO 'pipedeck'@'%';\n```\n\nCom o GTID ligado, `RELOAD` não é necessário. O batch só precisa do `SELECT`, e aceita uma réplica de leitura.\n\nO contínuo não lê um MariaDB. O batch lê.",
+      "destination_setup": "O usuário precisa criar tabelas no banco:\n\n```sql\nCREATE USER 'pipedeck'@'%' IDENTIFIED BY '...';\nGRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, CREATE TEMPORARY TABLES ON loja.* TO 'pipedeck'@'%';\n```\n\nO Pipedeck guarda a posição de cada pipeline na tabela `_pipedeck_commits`. Não apague essa tabela."
+    },
+    {
+      "kind": "mongodb",
+      "label": "MongoDB",
+      "category": "database",
+      "roles": [
+        "source",
+        "destination"
+      ],
+      "reads": "Copia as coleções e depois segue cada inserção, alteração e exclusão.",
+      "writes": "Cria as coleções e grava documentos por chave, com dados e posição na mesma transação.",
+      "source_guarantee": "Toda mudança é lida em ordem, enquanto o oplog guardar a posição.",
+      "destination_guarantee": "Em um replica set, cada registro entra exatamente uma vez.",
+      "object_name": "coleção",
+      "object_name_plural": "coleções",
+      "fields": [
+        {
+          "name": "uri",
+          "label": "Endereço",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "Sem usuário e sem senha. Os nomes do replica set precisam resolver na rede onde o Pipedeck roda.",
+          "placeholder": "mongodb+srv://cluster.exemplo.net",
+          "advanced": false
+        },
+        {
+          "name": "database",
+          "label": "Banco",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "user",
+          "label": "Usuário",
+          "kind": "text",
+          "required": false,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "Vazio quando o servidor não pede usuário.",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "password",
+          "label": "Senha",
+          "kind": "password",
+          "required": false,
+          "secret": true,
+          "default": "",
+          "choices": [],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "auth_source",
+          "label": "Banco da autenticação",
+          "kind": "text",
+          "required": false,
+          "secret": false,
+          "default": "admin",
+          "choices": [],
+          "help": "O banco onde o usuário foi criado.",
+          "placeholder": "",
+          "advanced": true
+        }
+      ],
+      "source_options": [
+        {
+          "name": "shape",
+          "label": "Forma",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "fields",
+          "choices": [
+            {
+              "value": "fields",
+              "label": "Uma coluna por campo"
+            },
+            {
+              "value": "document",
+              "label": "O documento inteiro"
+            }
+          ],
+          "help": "Uma coluna por campo do primeiro nível, com o tipo escolhido por uma amostra no começo da carga. Um campo novo vai para a coluna _extra. O documento inteiro fica em uma coluna só, com os tipos do MongoDB.",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "initial_copy",
+          "label": "Carga inicial",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "copy",
+          "choices": [
+            {
+              "value": "copy",
+              "label": "Copiar o que já existe e seguir as mudanças"
+            },
+            {
+              "value": "skip",
+              "label": "Só as mudanças novas"
+            }
+          ],
+          "help": "Só vale no contínuo. O batch sempre copia tudo.",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "readers",
+          "label": "Leituras em paralelo",
+          "kind": "number",
+          "required": false,
+          "secret": false,
+          "default": "4",
+          "choices": [],
+          "help": "Leituras que a cópia abre, de 1 a 16. Mais leituras copiam mais rápido e pesam mais na origem.",
+          "placeholder": "",
+          "advanced": true
+        }
+      ],
+      "destination_options": [
+        {
+          "name": "dates",
+          "label": "Datas",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "text",
+          "choices": [
+            {
+              "value": "text",
+              "label": "Texto, com todas as casas"
+            },
+            {
+              "value": "date",
+              "label": "Tipo Date do MongoDB"
+            }
+          ],
+          "help": "O tipo Date guarda só milissegundos, e o resto é cortado.",
+          "placeholder": "",
+          "advanced": false
+        }
+      ],
+      "capabilities": {
+        "cdc": true,
+        "continuous": true,
+        "batch": true,
+        "reads_deletes": true,
+        "writes_deletes": true,
+        "transactional": true,
+        "mirror_deletes": true,
+        "verify": true
+      },
+      "source_setup": "1. O modo contínuo precisa de um replica set. Um nó só basta: suba o servidor com `--replSet rs0` e execute `rs.initiate()`. O batch não precisa.\n2. Crie o usuário:\n\n```js\nuse admin\ndb.createUser({user: \"pipedeck\", pwd: passwordPrompt(), roles: [{role: \"read\", db: \"loja\"}]})\n```\n\n3. O oplog precisa guardar mais tempo que a sua maior parada. Com o papel `clusterMonitor`, o teste de conexão confere.",
+      "destination_setup": "Crie o usuário:\n\n```js\nuse admin\ndb.createUser({user: \"pipedeck\", pwd: passwordPrompt(), roles: [{role: \"readWrite\", db: \"loja\"}]})\n```\n\nO Pipedeck guarda a posição de cada pipeline na coleção `_pipedeck_commits`. Não apague essa coleção."
+    },
+    {
+      "kind": "kafka",
+      "label": "Apache Kafka",
+      "category": "streaming",
+      "roles": [
+        "source",
+        "destination"
+      ],
+      "reads": "Lê os tópicos do começo ou do fim e segue as mensagens novas. Só vê transações confirmadas.",
+      "writes": "Grava uma mensagem em JSON por linha, com dados e posição na mesma transação.",
+      "source_guarantee": "Nenhuma mensagem se perde, e a ordem é a de cada partição. Os cabeçalhos não são lidos. Se o tópico apagar mensagens antes da leitura, o pipeline para e avisa.",
+      "destination_guarantee": "Cada mudança entra exatamente uma vez para quem lê com read_committed. Uma exclusão vira uma mensagem sem corpo.",
+      "object_name": "tópico",
+      "object_name_plural": "tópicos",
+      "fields": [
+        {
+          "name": "brokers",
+          "label": "Servidores",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "Endereço e porta. Separe com vírgula.",
+          "placeholder": "kafka-1:9092, kafka-2:9092",
+          "advanced": false
+        },
+        {
+          "name": "security",
+          "label": "Segurança",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "plaintext",
+          "choices": [
+            {
+              "value": "plaintext",
+              "label": "Nenhuma"
+            },
+            {
+              "value": "tls",
+              "label": "TLS"
+            },
+            {
+              "value": "sasl_tls",
+              "label": "TLS com usuário e senha"
+            },
+            {
+              "value": "sasl",
+              "label": "Usuário e senha, sem TLS"
+            }
+          ],
+          "help": "O que a porta do Kafka pede. Quem cuida do Kafka sabe.",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "mechanism",
+          "label": "Mecanismo",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "SCRAM-SHA-512",
+          "choices": [
+            {
+              "value": "SCRAM-SHA-512",
+              "label": "SCRAM-SHA-512"
+            },
+            {
+              "value": "SCRAM-SHA-256",
+              "label": "SCRAM-SHA-256"
+            },
+            {
+              "value": "PLAIN",
+              "label": "PLAIN"
+            }
+          ],
+          "help": "Como o Kafka confere a senha. Precisa ser o mesmo que está ligado nele.",
+          "placeholder": "",
+          "when": {
+            "field": "security",
+            "values": [
+              "sasl_tls",
+              "sasl"
+            ]
+          },
+          "advanced": false
+        },
+        {
+          "name": "user",
+          "label": "Usuário",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "",
+          "placeholder": "",
+          "when": {
+            "field": "security",
+            "values": [
+              "sasl_tls",
+              "sasl"
+            ]
+          },
+          "advanced": false
+        },
+        {
+          "name": "password",
+          "label": "Senha",
+          "kind": "password",
+          "required": true,
+          "secret": true,
+          "default": "",
+          "choices": [],
+          "help": "",
+          "placeholder": "",
+          "when": {
+            "field": "security",
+            "values": [
+              "sasl_tls",
+              "sasl"
+            ]
+          },
+          "advanced": false
+        },
+        {
+          "name": "ca",
+          "label": "Certificado da CA",
+          "kind": "multiline",
+          "required": false,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "Vazio usa as autoridades públicas. Um Kafka com CA própria precisa do certificado.",
+          "placeholder": "",
+          "when": {
+            "field": "security",
+            "values": [
+              "tls",
+              "sasl_tls"
+            ]
+          },
+          "advanced": false
+        }
+      ],
+      "source_options": [
+        {
+          "name": "format",
+          "label": "Formato das mensagens",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "json",
+          "choices": [
+            {
+              "value": "json",
+              "label": "JSON: cada campo vira uma coluna"
+            },
+            {
+              "value": "text",
+              "label": "Texto, sem mexer"
+            },
+            {
+              "value": "binary",
+              "label": "Bytes, sem mexer"
+            }
+          ],
+          "help": "Em texto e em bytes, a mensagem vira duas colunas, key e value, e passa sem mudança.",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "start",
+          "label": "Começar",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "earliest",
+          "choices": [
+            {
+              "value": "earliest",
+              "label": "Do começo do tópico"
+            },
+            {
+              "value": "latest",
+              "label": "Só mensagens novas"
+            }
+          ],
+          "help": "Só vale no contínuo. O batch sempre lê tudo.",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "metadata",
+          "label": "Trazer os dados do Kafka",
+          "kind": "toggle",
+          "required": false,
+          "secret": false,
+          "default": "false",
+          "choices": [],
+          "help": "Acrescenta kafka_topic, kafka_partition, kafka_offset e kafka_timestamp. No formato JSON, também kafka_key.",
+          "placeholder": "",
+          "advanced": true
+        }
+      ],
+      "destination_options": [
+        {
+          "name": "compression",
+          "label": "Compressão",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "zstd",
+          "choices": [
+            {
+              "value": "zstd",
+              "label": "zstd"
+            },
+            {
+              "value": "none",
+              "label": "Nenhuma"
+            }
+          ],
+          "help": "Escolha Nenhuma se um programa antigo que lê o tópico não conhece zstd.",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "partitions",
+          "label": "Partições",
+          "kind": "number",
+          "required": false,
+          "secret": false,
+          "default": "3",
+          "choices": [],
+          "help": "Em quantas partes o Kafka divide o tópico, para vários programas lerem ao mesmo tempo. A ordem só vale dentro de cada parte. Só vale para um tópico novo.",
+          "placeholder": "",
+          "advanced": true
+        },
+        {
+          "name": "replication",
+          "label": "Cópias",
+          "kind": "number",
+          "required": false,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "Em quantos servidores do Kafka cada mensagem fica guardada. Só vale para um tópico novo. Vazio usa uma por servidor, até três.",
+          "placeholder": "",
+          "advanced": true
+        }
+      ],
+      "capabilities": {
+        "cdc": false,
+        "continuous": true,
+        "batch": true,
+        "reads_deletes": true,
+        "writes_deletes": true,
+        "transactional": true,
+        "mirror_deletes": false,
+        "verify": true
+      },
+      "source_setup": "Se o Kafka usa permissões, o usuário precisa de `Describe` e `Read` em cada tópico. O Pipedeck não usa grupo de consumo:\n\n```sh\nkafka-acls --bootstrap-server ... --add \\\n  --allow-principal User:pipedeck --operation Read --operation Describe --topic pedidos\n```\n\nA retenção do tópico precisa ser maior que o tempo em que o pipeline pode ficar parado.",
+      "destination_setup": "Se o Kafka usa permissões, o usuário precisa gravar com transação e criar tópicos com o prefixo `_pipedeck.`:\n\n```sh\nkafka-acls --bootstrap-server ... --add \\\n  --allow-principal User:pipedeck --operation Write --operation Describe \\\n  --transactional-id pipedeck. --resource-pattern-type prefixed\nkafka-acls --bootstrap-server ... --add \\\n  --allow-principal User:pipedeck --operation Read --operation Write \\\n  --operation Describe --operation DescribeConfigs --operation Create \\\n  --topic _pipedeck. --resource-pattern-type prefixed\n```\n\nDê também `Write`, `Describe`, `DescribeConfigs` e `Create` nos tópicos da saída.\n\nO Pipedeck guarda a posição em `_pipedeck.<pipeline>.commits`. Não apague esse tópico."
+    },
+    {
+      "kind": "s3",
+      "label": "Amazon S3",
+      "category": "files",
+      "roles": [
+        "source",
+        "destination"
+      ],
+      "reads": "Lê pastas com Parquet, CSV e JSON Lines e procura arquivos novos. O CSV e o JSON Lines podem estar em .gz ou .zst.",
+      "writes": "Grava um arquivo por entrega e por tabela, em Parquet, JSON Lines ou CSV.",
+      "source_guarantee": "Cada linha entra uma vez, na ordem da data dos arquivos e, na mesma data, do nome. Um arquivo que muda entra de novo, inteiro. Um arquivo que aparece com data mais de 2 horas antes do mais novo já lido não entra. Com mais de 5 mil arquivos nessas 2 horas, esse prazo encurta.",
+      "destination_guarantee": "Cada mudança fica em um só arquivo, exatamente uma vez. O destino só acrescenta: uma alteração é uma linha nova, e uma exclusão é uma linha com a chave e `_pipedeck_op` igual a `delete`. `_pipedeck_at` tem a hora da mudança. Depois de uma queda, um arquivo não confirmado pode aparecer. Ele some quando o pipeline volta.",
+      "object_name": "pasta",
+      "object_name_plural": "pastas",
+      "fields": [
+        {
+          "name": "bucket",
+          "label": "Bucket",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "Só o nome, sem s3://.",
+          "placeholder": "minha-loja",
+          "advanced": false
+        },
+        {
+          "name": "region",
+          "label": "Região",
+          "kind": "text",
+          "required": false,
+          "secret": false,
+          "default": "us-east-1",
+          "choices": [],
+          "help": "Onde o bucket mora. O console da AWS mostra na lista de buckets.",
+          "placeholder": "sa-east-1",
+          "advanced": false
+        },
+        {
+          "name": "prefix",
+          "label": "Pasta",
+          "kind": "text",
+          "required": false,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "Vazio usa o bucket inteiro.",
+          "placeholder": "loja/",
+          "advanced": false
+        },
+        {
+          "name": "access_key",
+          "label": "Chave de acesso",
+          "kind": "text",
+          "required": false,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "Vazio usa a identidade do ambiente, como um papel do IAM. É o jeito mais seguro.",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "secret_key",
+          "label": "Segredo da chave",
+          "kind": "password",
+          "required": false,
+          "secret": true,
+          "default": "",
+          "choices": [],
+          "help": "A AWS só o mostra na hora em que a chave de acesso é criada.",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "endpoint",
+          "label": "Endereço alternativo",
+          "kind": "text",
+          "required": false,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "Só para um serviço compatível. Pede a credencial.",
+          "placeholder": "https://minio.empresa.interna:9000",
+          "advanced": true
+        }
+      ],
+      "source_options": [
+        {
+          "name": "format",
+          "label": "Formato",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "auto",
+          "choices": [
+            {
+              "value": "auto",
+              "label": "Pelo nome do arquivo"
+            },
+            {
+              "value": "parquet",
+              "label": "Parquet"
+            },
+            {
+              "value": "csv",
+              "label": "CSV"
+            },
+            {
+              "value": "jsonl",
+              "label": "JSON Lines"
+            }
+          ],
+          "help": "No CSV, toda coluna entra como texto, e um campo vazio é nulo. A primeira linha tem os nomes.",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "delimiter",
+          "label": "Separador do CSV",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "comma",
+          "choices": [
+            {
+              "value": "comma",
+              "label": "Vírgula"
+            },
+            {
+              "value": "semicolon",
+              "label": "Ponto e vírgula"
+            },
+            {
+              "value": "tab",
+              "label": "Tabulação"
+            },
+            {
+              "value": "pipe",
+              "label": "Barra |"
+            }
+          ],
+          "help": "",
+          "placeholder": "",
+          "when": {
+            "field": "format",
+            "values": [
+              "auto",
+              "csv"
+            ]
+          },
+          "advanced": false
+        },
+        {
+          "name": "interval",
+          "label": "Intervalo, em segundos",
+          "kind": "number",
+          "required": false,
+          "secret": false,
+          "default": "60",
+          "choices": [],
+          "help": "De quanto em quanto tempo procurar arquivos novos. Só vale no contínuo.",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "readers",
+          "label": "Leituras em paralelo",
+          "kind": "number",
+          "required": false,
+          "secret": false,
+          "default": "4",
+          "choices": [],
+          "help": "Arquivos abertos ao mesmo tempo, de 1 a 16.",
+          "placeholder": "",
+          "advanced": true
+        }
+      ],
+      "destination_options": [
+        {
+          "name": "format",
+          "label": "Formato",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "parquet",
+          "choices": [
+            {
+              "value": "parquet",
+              "label": "Parquet"
+            },
+            {
+              "value": "jsonl",
+              "label": "JSON Lines"
+            },
+            {
+              "value": "csv",
+              "label": "CSV"
+            }
+          ],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "compression",
+          "label": "Compressão",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "zstd",
+          "choices": [
+            {
+              "value": "zstd",
+              "label": "zstd"
+            },
+            {
+              "value": "gzip",
+              "label": "gzip"
+            },
+            {
+              "value": "none",
+              "label": "Nenhuma"
+            }
+          ],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "partition",
+          "label": "Pastas por data",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "none",
+          "choices": [
+            {
+              "value": "none",
+              "label": "Não"
+            },
+            {
+              "value": "day",
+              "label": "Por dia"
+            },
+            {
+              "value": "hour",
+              "label": "Por hora"
+            }
+          ],
+          "help": "Usa a hora da entrega, em UTC: date=2026-03-01/hour=14/.",
+          "placeholder": "",
+          "advanced": false
+        }
+      ],
+      "capabilities": {
+        "cdc": false,
+        "continuous": true,
+        "batch": true,
+        "reads_deletes": false,
+        "writes_deletes": true,
+        "transactional": true,
+        "mirror_deletes": false,
+        "verify": true
+      },
+      "source_setup": "A identidade precisa de `s3:ListBucket` no bucket e de `s3:GetObject` nos arquivos da pasta.\n\nCada pasta é uma entrada, e o Pipedeck lê os arquivos dela e das pastas de dentro. Nomes que começam com `_` ou `.` não são lidos.",
+      "destination_setup": "A identidade precisa de `s3:ListBucket` no bucket e de `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` e `s3:AbortMultipartUpload` nos arquivos da pasta.\n\nO Pipedeck guarda a posição em `_pipedeck/`, dentro da pasta. Não apague essa pasta, e tire-a das regras que apagam arquivos velhos. Crie uma regra que descarta envios em partes que não terminaram."
+    },
+    {
+      "kind": "gcs",
+      "label": "Google Cloud Storage",
+      "category": "files",
+      "roles": [
+        "source",
+        "destination"
+      ],
+      "reads": "Lê pastas com Parquet, CSV e JSON Lines e procura arquivos novos. O CSV e o JSON Lines podem estar em .gz ou .zst.",
+      "writes": "Grava um arquivo por entrega e por tabela, em Parquet, JSON Lines ou CSV.",
+      "source_guarantee": "Cada linha entra uma vez, na ordem da data dos arquivos e, na mesma data, do nome. Um arquivo que muda entra de novo, inteiro. Um arquivo que aparece com data mais de 2 horas antes do mais novo já lido não entra. Com mais de 5 mil arquivos nessas 2 horas, esse prazo encurta.",
+      "destination_guarantee": "Cada mudança fica em um só arquivo, exatamente uma vez. O destino só acrescenta: uma alteração é uma linha nova, e uma exclusão é uma linha com a chave e `_pipedeck_op` igual a `delete`. `_pipedeck_at` tem a hora da mudança. Depois de uma queda, um arquivo não confirmado pode aparecer. Ele some quando o pipeline volta.",
+      "object_name": "pasta",
+      "object_name_plural": "pastas",
+      "fields": [
+        {
+          "name": "bucket",
+          "label": "Bucket",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "Só o nome, sem gs://.",
+          "placeholder": "minha-loja",
+          "advanced": false
+        },
+        {
+          "name": "prefix",
+          "label": "Pasta",
+          "kind": "text",
+          "required": false,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "Vazio usa o bucket inteiro.",
+          "placeholder": "loja/",
+          "advanced": false
+        },
+        {
+          "name": "credentials",
+          "label": "Chave da conta de serviço",
+          "kind": "multiline",
+          "required": false,
+          "secret": true,
+          "default": "",
+          "choices": [],
+          "help": "O arquivo JSON inteiro. Vazio usa a identidade do ambiente. É o jeito mais seguro.",
+          "placeholder": "{ \"type\": \"service_account\", ... }",
+          "advanced": false
+        },
+        {
+          "name": "endpoint",
+          "label": "Endereço alternativo",
+          "kind": "text",
+          "required": false,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "Só para um serviço compatível. Pede a credencial.",
+          "placeholder": "https://storage.empresa.interna",
+          "advanced": true
+        }
+      ],
+      "source_options": [
+        {
+          "name": "format",
+          "label": "Formato",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "auto",
+          "choices": [
+            {
+              "value": "auto",
+              "label": "Pelo nome do arquivo"
+            },
+            {
+              "value": "parquet",
+              "label": "Parquet"
+            },
+            {
+              "value": "csv",
+              "label": "CSV"
+            },
+            {
+              "value": "jsonl",
+              "label": "JSON Lines"
+            }
+          ],
+          "help": "No CSV, toda coluna entra como texto, e um campo vazio é nulo. A primeira linha tem os nomes.",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "delimiter",
+          "label": "Separador do CSV",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "comma",
+          "choices": [
+            {
+              "value": "comma",
+              "label": "Vírgula"
+            },
+            {
+              "value": "semicolon",
+              "label": "Ponto e vírgula"
+            },
+            {
+              "value": "tab",
+              "label": "Tabulação"
+            },
+            {
+              "value": "pipe",
+              "label": "Barra |"
+            }
+          ],
+          "help": "",
+          "placeholder": "",
+          "when": {
+            "field": "format",
+            "values": [
+              "auto",
+              "csv"
+            ]
+          },
+          "advanced": false
+        },
+        {
+          "name": "interval",
+          "label": "Intervalo, em segundos",
+          "kind": "number",
+          "required": false,
+          "secret": false,
+          "default": "60",
+          "choices": [],
+          "help": "De quanto em quanto tempo procurar arquivos novos. Só vale no contínuo.",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "readers",
+          "label": "Leituras em paralelo",
+          "kind": "number",
+          "required": false,
+          "secret": false,
+          "default": "4",
+          "choices": [],
+          "help": "Arquivos abertos ao mesmo tempo, de 1 a 16.",
+          "placeholder": "",
+          "advanced": true
+        }
+      ],
+      "destination_options": [
+        {
+          "name": "format",
+          "label": "Formato",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "parquet",
+          "choices": [
+            {
+              "value": "parquet",
+              "label": "Parquet"
+            },
+            {
+              "value": "jsonl",
+              "label": "JSON Lines"
+            },
+            {
+              "value": "csv",
+              "label": "CSV"
+            }
+          ],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "compression",
+          "label": "Compressão",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "zstd",
+          "choices": [
+            {
+              "value": "zstd",
+              "label": "zstd"
+            },
+            {
+              "value": "gzip",
+              "label": "gzip"
+            },
+            {
+              "value": "none",
+              "label": "Nenhuma"
+            }
+          ],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "partition",
+          "label": "Pastas por data",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "none",
+          "choices": [
+            {
+              "value": "none",
+              "label": "Não"
+            },
+            {
+              "value": "day",
+              "label": "Por dia"
+            },
+            {
+              "value": "hour",
+              "label": "Por hora"
+            }
+          ],
+          "help": "Usa a hora da entrega, em UTC: date=2026-03-01/hour=14/.",
+          "placeholder": "",
+          "advanced": false
+        }
+      ],
+      "capabilities": {
+        "cdc": false,
+        "continuous": true,
+        "batch": true,
+        "reads_deletes": false,
+        "writes_deletes": true,
+        "transactional": true,
+        "mirror_deletes": false,
+        "verify": true
+      },
+      "source_setup": "A conta de serviço precisa do papel `Storage Object Viewer` no bucket.\n\nCada pasta é uma entrada, e o Pipedeck lê os arquivos dela e das pastas de dentro. Nomes que começam com `_` ou `.` não são lidos.",
+      "destination_setup": "A conta de serviço precisa do papel `Storage Object User` no bucket.\n\nO Pipedeck guarda a posição em `_pipedeck/`, dentro da pasta. Não apague essa pasta, e tire-a das regras que apagam arquivos velhos. Crie uma regra que descarta envios em partes que não terminaram."
+    },
+    {
+      "kind": "azure_blob",
+      "label": "Azure Blob Storage",
+      "category": "files",
+      "roles": [
+        "source",
+        "destination"
+      ],
+      "reads": "Lê pastas com Parquet, CSV e JSON Lines e procura arquivos novos. O CSV e o JSON Lines podem estar em .gz ou .zst.",
+      "writes": "Grava um arquivo por entrega e por tabela, em Parquet, JSON Lines ou CSV.",
+      "source_guarantee": "Cada linha entra uma vez, na ordem da data dos arquivos e, na mesma data, do nome. Um arquivo que muda entra de novo, inteiro. Um arquivo que aparece com data mais de 2 horas antes do mais novo já lido não entra. Com mais de 5 mil arquivos nessas 2 horas, esse prazo encurta.",
+      "destination_guarantee": "Cada mudança fica em um só arquivo, exatamente uma vez. O destino só acrescenta: uma alteração é uma linha nova, e uma exclusão é uma linha com a chave e `_pipedeck_op` igual a `delete`. `_pipedeck_at` tem a hora da mudança. Depois de uma queda, um arquivo não confirmado pode aparecer. Ele some quando o pipeline volta.",
+      "object_name": "pasta",
+      "object_name_plural": "pastas",
+      "fields": [
+        {
+          "name": "account",
+          "label": "Conta de armazenamento",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "O nome que vem antes de .blob.core.windows.net.",
+          "placeholder": "minhaloja",
+          "advanced": false
+        },
+        {
+          "name": "container",
+          "label": "Contêiner",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "A divisão da conta onde os arquivos ficam. Só o nome.",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "prefix",
+          "label": "Pasta",
+          "kind": "text",
+          "required": false,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "Vazio usa o contêiner inteiro.",
+          "placeholder": "loja/",
+          "advanced": false
+        },
+        {
+          "name": "key",
+          "label": "Chave da conta",
+          "kind": "password",
+          "required": false,
+          "secret": true,
+          "default": "",
+          "choices": [],
+          "help": "Vazio usa a identidade do ambiente, como uma identidade gerenciada. É o jeito mais seguro.",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "endpoint",
+          "label": "Endereço alternativo",
+          "kind": "text",
+          "required": false,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "Só para um serviço compatível. Pede a credencial.",
+          "placeholder": "https://conta.blob.empresa.interna",
+          "advanced": true
+        }
+      ],
+      "source_options": [
+        {
+          "name": "format",
+          "label": "Formato",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "auto",
+          "choices": [
+            {
+              "value": "auto",
+              "label": "Pelo nome do arquivo"
+            },
+            {
+              "value": "parquet",
+              "label": "Parquet"
+            },
+            {
+              "value": "csv",
+              "label": "CSV"
+            },
+            {
+              "value": "jsonl",
+              "label": "JSON Lines"
+            }
+          ],
+          "help": "No CSV, toda coluna entra como texto, e um campo vazio é nulo. A primeira linha tem os nomes.",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "delimiter",
+          "label": "Separador do CSV",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "comma",
+          "choices": [
+            {
+              "value": "comma",
+              "label": "Vírgula"
+            },
+            {
+              "value": "semicolon",
+              "label": "Ponto e vírgula"
+            },
+            {
+              "value": "tab",
+              "label": "Tabulação"
+            },
+            {
+              "value": "pipe",
+              "label": "Barra |"
+            }
+          ],
+          "help": "",
+          "placeholder": "",
+          "when": {
+            "field": "format",
+            "values": [
+              "auto",
+              "csv"
+            ]
+          },
+          "advanced": false
+        },
+        {
+          "name": "interval",
+          "label": "Intervalo, em segundos",
+          "kind": "number",
+          "required": false,
+          "secret": false,
+          "default": "60",
+          "choices": [],
+          "help": "De quanto em quanto tempo procurar arquivos novos. Só vale no contínuo.",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "readers",
+          "label": "Leituras em paralelo",
+          "kind": "number",
+          "required": false,
+          "secret": false,
+          "default": "4",
+          "choices": [],
+          "help": "Arquivos abertos ao mesmo tempo, de 1 a 16.",
+          "placeholder": "",
+          "advanced": true
+        }
+      ],
+      "destination_options": [
+        {
+          "name": "format",
+          "label": "Formato",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "parquet",
+          "choices": [
+            {
+              "value": "parquet",
+              "label": "Parquet"
+            },
+            {
+              "value": "jsonl",
+              "label": "JSON Lines"
+            },
+            {
+              "value": "csv",
+              "label": "CSV"
+            }
+          ],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "compression",
+          "label": "Compressão",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "zstd",
+          "choices": [
+            {
+              "value": "zstd",
+              "label": "zstd"
+            },
+            {
+              "value": "gzip",
+              "label": "gzip"
+            },
+            {
+              "value": "none",
+              "label": "Nenhuma"
+            }
+          ],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "partition",
+          "label": "Pastas por data",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "none",
+          "choices": [
+            {
+              "value": "none",
+              "label": "Não"
+            },
+            {
+              "value": "day",
+              "label": "Por dia"
+            },
+            {
+              "value": "hour",
+              "label": "Por hora"
+            }
+          ],
+          "help": "Usa a hora da entrega, em UTC: date=2026-03-01/hour=14/.",
+          "placeholder": "",
+          "advanced": false
+        }
+      ],
+      "capabilities": {
+        "cdc": false,
+        "continuous": true,
+        "batch": true,
+        "reads_deletes": false,
+        "writes_deletes": true,
+        "transactional": true,
+        "mirror_deletes": false,
+        "verify": true
+      },
+      "source_setup": "A identidade precisa do papel `Storage Blob Data Reader` no contêiner.\n\nCada pasta é uma entrada, e o Pipedeck lê os arquivos dela e das pastas de dentro. Nomes que começam com `_` ou `.` não são lidos.",
+      "destination_setup": "A identidade precisa do papel `Storage Blob Data Contributor` no contêiner.\n\nO Pipedeck guarda a posição em `_pipedeck/`, dentro da pasta. Não apague essa pasta, e tire-a das regras que apagam arquivos velhos. Crie uma regra que descarta envios em partes que não terminaram."
+    },
+    {
+      "kind": "bigquery",
+      "label": "BigQuery",
+      "category": "warehouse",
+      "roles": [
+        "source",
+        "destination"
+      ],
+      "reads": "Lê tabelas e visões inteiras, ou só as linhas novas por uma coluna que cresce.",
+      "writes": "Grava em tabelas, por chave quando ela existe, com os dados e a posição na mesma transação.",
+      "source_guarantee": "Em lote, cada carga lê a tabela como ela estava no começo. No contínuo, entram as linhas em que a coluna cresceu e as que chegaram atrasadas dentro da janela relida, cada uma uma vez. Uma exclusão, e uma mudança que não mexe na coluna, não aparecem. Uma linha com a coluna vazia só entra na primeira cópia. Uma linha com data no futuro entra quando a data chega, em UTC. Uma leitura parada no meio por mais de 24 horas pede uma carga nova.",
+      "destination_guarantee": "Cada mudança entra exatamente uma vez, mesmo sem chave. Os dados chegam em entregas de até 1 minuto, porque o BigQuery limita o número de cargas por dia. O BigQuery só aceita uma transação por vez em cada tabela: dois pipelines na mesma tabela esperam um pelo outro.",
+      "object_name": "tabela",
+      "object_name_plural": "tabelas",
+      "fields": [
+        {
+          "name": "project",
+          "label": "Projeto",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "",
+          "placeholder": "empresa-analytics",
+          "advanced": false
+        },
+        {
+          "name": "dataset",
+          "label": "Conjunto de dados",
+          "kind": "text",
+          "required": true,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "",
+          "placeholder": "vendas",
+          "advanced": false
+        },
+        {
+          "name": "credentials",
+          "label": "Chave da conta de serviço",
+          "kind": "multiline",
+          "required": false,
+          "secret": true,
+          "default": "",
+          "choices": [],
+          "help": "O arquivo JSON inteiro. Vazio usa a identidade do ambiente. É o jeito mais seguro.",
+          "placeholder": "{ \"type\": \"service_account\", ... }",
+          "advanced": false
+        },
+        {
+          "name": "endpoint",
+          "label": "Endereço alternativo",
+          "kind": "text",
+          "required": false,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "Só para um serviço compatível. Sem chave no formulário, o Pipedeck não manda identidade para ele.",
+          "placeholder": "https://bigquery.empresa.interna",
+          "advanced": true
+        }
+      ],
+      "source_options": [
+        {
+          "name": "cursor",
+          "label": "Coluna que só cresce",
+          "kind": "text",
+          "required": false,
+          "secret": false,
+          "default": "",
+          "choices": [],
+          "help": "Uma data ou um número que cresce em cada linha nova ou alterada. O contínuo precisa dela, e o lote não usa. Uma coluna DATETIME é lida em UTC: prefira TIMESTAMP.",
+          "placeholder": "atualizado_em",
+          "advanced": false
+        },
+        {
+          "name": "window",
+          "label": "Janela relida, em minutos",
+          "kind": "number",
+          "required": false,
+          "secret": false,
+          "default": "10",
+          "choices": [],
+          "help": "Quanto a leitura volta para achar linhas atrasadas. Uma coluna de número não tem janela: uma linha que chega com um número menor que o último lido não entra.",
+          "placeholder": "",
+          "advanced": false
+        },
+        {
+          "name": "interval",
+          "label": "Intervalo, em segundos",
+          "kind": "number",
+          "required": false,
+          "secret": false,
+          "default": "300",
+          "choices": [],
+          "help": "De quanto em quanto tempo procurar linhas novas. Cada procura em uma tabela que mudou é uma consulta paga. Uma tabela particionada pela coluna custa muito menos.",
+          "placeholder": "",
+          "advanced": false
+        }
+      ],
+      "destination_options": [
+        {
+          "name": "partition",
+          "label": "Separar tabelas novas por",
+          "kind": "select",
+          "required": false,
+          "secret": false,
+          "default": "none",
+          "choices": [
+            {
+              "value": "none",
+              "label": "Não separar"
+            },
+            {
+              "value": "day",
+              "label": "Dia de chegada"
+            }
+          ],
+          "help": "",
+          "placeholder": "",
+          "advanced": false
+        }
+      ],
+      "capabilities": {
+        "cdc": false,
+        "continuous": true,
+        "batch": true,
+        "reads_deletes": false,
+        "writes_deletes": true,
+        "transactional": true,
+        "mirror_deletes": true,
+        "verify": true
+      },
+      "source_setup": "Dê à conta de serviço os papéis `BigQuery Data Viewer`, no conjunto de dados, e `BigQuery Job User`, no projeto.",
+      "destination_setup": "Crie o conjunto de dados na região que você quer. Dê à conta de serviço os papéis `BigQuery Data Editor`, no conjunto de dados, e `BigQuery Job User`, no projeto. O projeto precisa de faturamento ativo.\n\nO Pipedeck guarda a posição em uma tabela `_pipedeck_commits_` por pipeline. Não apague essa tabela."
+    }
+  ],
+  "steps": [
+    {
+      "kind": "dedup",
+      "label": "Remover duplicados",
+      "summary": "Descarta um registro igual ao último da mesma chave.",
+      "group": "clean",
+      "params": [
+        {
+          "name": "mode",
+          "label": "Comparar por",
+          "kind": "select",
+          "required": false,
+          "default": "key",
+          "choices": [
+            {
+              "value": "key",
+              "label": "Chave e conteúdo"
+            },
+            {
+              "value": "event",
+              "label": "Identificador do evento"
+            }
+          ],
+          "help": "Por chave, um valor que volta ao antigo ainda passa. Por evento, só o primeiro passa.",
+          "placeholder": ""
+        },
+        {
+          "name": "columns",
+          "label": "Colunas do identificador",
+          "kind": "columns",
+          "required": true,
+          "default": null,
+          "choices": [],
+          "help": "O que nunca se repete entre dois eventos, como o número da mensagem.",
+          "placeholder": "",
+          "when": {
+            "field": "mode",
+            "values": [
+              "event"
+            ]
+          }
+        },
+        {
+          "name": "ignore",
+          "label": "Colunas a ignorar",
+          "kind": "columns",
+          "required": false,
+          "default": null,
+          "choices": [],
+          "help": "Uma mudança só nestas colunas não conta.",
+          "placeholder": "",
+          "when": {
+            "field": "mode",
+            "values": [
+              "key"
+            ]
+          }
+        },
+        {
+          "name": "window",
+          "label": "Memória",
+          "kind": "duration",
+          "required": false,
+          "default": "24h",
+          "choices": [],
+          "help": "Por quanto tempo lembrar de cada chave. A memória guarda até 500 mil chaves.",
+          "placeholder": "24h"
+        }
+      ],
+      "example_before": "id 1, pago\nid 1, pago",
+      "example_after": "id 1, pago",
+      "note": ""
+    },
+    {
+      "kind": "normalize",
+      "label": "Limpar texto",
+      "summary": "Ajusta espaços, acentos, CPF, CNPJ, CEP, telefone e números brasileiros.",
+      "group": "clean",
+      "params": [
+        {
+          "name": "columns",
+          "label": "Colunas",
+          "kind": "pairs",
+          "required": true,
+          "default": null,
+          "choices": [
+            {
+              "value": "trim",
+              "label": "Tirar espaços das pontas"
+            },
+            {
+              "value": "spaces",
+              "label": "Tirar espaços repetidos"
+            },
+            {
+              "value": "lower",
+              "label": "Minúsculas"
+            },
+            {
+              "value": "upper",
+              "label": "Maiúsculas"
+            },
+            {
+              "value": "no_accents",
+              "label": "Tirar acentos"
+            },
+            {
+              "value": "digits",
+              "label": "Deixar só dígitos"
+            },
+            {
+              "value": "cpf",
+              "label": "Limpar CPF"
+            },
+            {
+              "value": "cnpj",
+              "label": "Limpar CNPJ"
+            },
+            {
+              "value": "cep",
+              "label": "Limpar CEP"
+            },
+            {
+              "value": "phone",
+              "label": "Formatar telefone"
+            },
+            {
+              "value": "email",
+              "label": "Limpar e-mail"
+            },
+            {
+              "value": "decimal_br",
+              "label": "Número brasileiro (1.234,56)"
+            }
+          ],
+          "help": "Um valor que não serve, como um CPF inválido, vai para a fila de erros.",
+          "placeholder": ""
+        }
+      ],
+      "example_before": "529.982.247-25",
+      "example_after": "52998224725",
+      "note": ""
+    },
+    {
+      "kind": "default",
+      "label": "Preencher vazios",
+      "summary": "Coloca um valor padrão onde a coluna está vazia.",
+      "group": "clean",
+      "params": [
+        {
+          "name": "columns",
+          "label": "Coluna e valor",
+          "kind": "pairs",
+          "required": true,
+          "default": null,
+          "choices": [],
+          "help": "O valor segue o tipo da coluna.",
+          "placeholder": ""
+        }
+      ],
+      "example_before": "status vazio",
+      "example_after": "status novo",
+      "note": ""
+    },
+    {
+      "kind": "cast",
+      "label": "Converter tipo",
+      "summary": "Muda o tipo de uma coluna. Uma conversão que perderia dado vai para a fila de erros.",
+      "group": "shape",
+      "params": [
+        {
+          "name": "columns",
+          "label": "Colunas",
+          "kind": "pairs",
+          "required": true,
+          "default": null,
+          "choices": [
+            {
+              "value": "string",
+              "label": "Texto"
+            },
+            {
+              "value": "int32",
+              "label": "Inteiro (até 2 bilhões)"
+            },
+            {
+              "value": "int64",
+              "label": "Inteiro grande"
+            },
+            {
+              "value": "double",
+              "label": "Número com casas"
+            },
+            {
+              "value": "boolean",
+              "label": "Sim ou não"
+            },
+            {
+              "value": "decimal(2)",
+              "label": "Decimal exato, 2 casas"
+            },
+            {
+              "value": "timestamp",
+              "label": "Data e hora"
+            },
+            {
+              "value": "date",
+              "label": "Data"
+            },
+            {
+              "value": "timestamp(ms)",
+              "label": "Data e hora, de número em ms"
+            },
+            {
+              "value": "date(ms)",
+              "label": "Data, de número em ms"
+            },
+            {
+              "value": "json",
+              "label": "JSON"
+            }
+          ],
+          "help": "",
+          "placeholder": ""
+        }
+      ],
+      "example_before": "\"10.50\" em texto",
+      "example_after": "10.50 em decimal",
+      "note": ""
+    },
+    {
+      "kind": "rename",
+      "label": "Renomear colunas",
+      "summary": "Troca o nome de uma coluna, também na chave.",
+      "group": "shape",
+      "params": [
+        {
+          "name": "columns",
+          "label": "De e para",
+          "kind": "pairs",
+          "required": true,
+          "default": null,
+          "choices": [],
+          "help": "",
+          "placeholder": ""
+        }
+      ],
+      "example_before": "nm_cli",
+      "example_after": "nome",
+      "note": ""
+    },
+    {
+      "kind": "select",
+      "label": "Selecionar colunas",
+      "summary": "Mantém só algumas colunas ou remove outras.",
+      "group": "shape",
+      "params": [
+        {
+          "name": "mode",
+          "label": "Ação",
+          "kind": "select",
+          "required": false,
+          "default": "keep",
+          "choices": [
+            {
+              "value": "keep",
+              "label": "Manter só estas"
+            },
+            {
+              "value": "drop",
+              "label": "Remover estas"
+            }
+          ],
+          "help": "",
+          "placeholder": ""
+        },
+        {
+          "name": "columns",
+          "label": "Colunas",
+          "kind": "columns",
+          "required": true,
+          "default": null,
+          "choices": [],
+          "help": "",
+          "placeholder": ""
+        }
+      ],
+      "example_before": "id, nome, senha",
+      "example_after": "id, nome",
+      "note": ""
+    },
+    {
+      "kind": "flatten",
+      "label": "Desaninhar documento",
+      "summary": "Transforma os campos de um JSON em colunas.",
+      "group": "shape",
+      "params": [
+        {
+          "name": "columns",
+          "label": "Colunas JSON",
+          "kind": "columns",
+          "required": false,
+          "default": null,
+          "choices": [],
+          "help": "Vazio usa todas as colunas JSON.",
+          "placeholder": ""
+        },
+        {
+          "name": "separator",
+          "label": "Separador",
+          "kind": "text",
+          "required": false,
+          "default": "_",
+          "choices": [],
+          "help": "",
+          "placeholder": ""
+        }
+      ],
+      "example_before": "endereco {cidade, uf}",
+      "example_after": "endereco_cidade, endereco_uf",
+      "note": "Cada campo vira texto, e uma lista continua em JSON. Use Converter tipo depois, se precisar."
+    },
+    {
+      "kind": "compute",
+      "label": "Calcular coluna",
+      "summary": "Cria uma coluna a partir de outras com uma expressão.",
+      "group": "shape",
+      "params": [
+        {
+          "name": "column",
+          "label": "Coluna nova",
+          "kind": "text",
+          "required": true,
+          "default": null,
+          "choices": [],
+          "help": "",
+          "placeholder": "total"
+        },
+        {
+          "name": "expression",
+          "label": "Expressão",
+          "kind": "expression",
+          "required": true,
+          "default": null,
+          "choices": [],
+          "help": "",
+          "placeholder": "preco * quantidade"
+        },
+        {
+          "name": "type",
+          "label": "Tipo",
+          "kind": "select",
+          "required": false,
+          "default": "auto",
+          "choices": [
+            {
+              "value": "auto",
+              "label": "O tipo da conta"
+            },
+            {
+              "value": "string",
+              "label": "Texto"
+            },
+            {
+              "value": "int32",
+              "label": "Inteiro (até 2 bilhões)"
+            },
+            {
+              "value": "int64",
+              "label": "Inteiro grande"
+            },
+            {
+              "value": "double",
+              "label": "Número com casas"
+            },
+            {
+              "value": "boolean",
+              "label": "Sim ou não"
+            },
+            {
+              "value": "decimal(2)",
+              "label": "Decimal exato, 2 casas"
+            },
+            {
+              "value": "timestamp",
+              "label": "Data e hora"
+            },
+            {
+              "value": "date",
+              "label": "Data"
+            },
+            {
+              "value": "timestamp(ms)",
+              "label": "Data e hora, de número em ms"
+            },
+            {
+              "value": "date(ms)",
+              "label": "Data, de número em ms"
+            },
+            {
+              "value": "json",
+              "label": "JSON"
+            }
+          ],
+          "help": "Um decimal arredonda a conta para as casas dele.",
+          "placeholder": ""
+        },
+        {
+          "name": "missing",
+          "label": "Coluna que falta",
+          "kind": "select",
+          "required": false,
+          "default": "error",
+          "choices": [
+            {
+              "value": "error",
+              "label": "Recusar o registro"
+            },
+            {
+              "value": "null",
+              "label": "Tratar como vazia"
+            }
+          ],
+          "help": "Só importa em origens em que cada registro pode ter colunas diferentes.",
+          "placeholder": ""
+        }
+      ],
+      "example_before": "preco 10, quantidade 3",
+      "example_after": "total 30",
+      "note": ""
+    },
+    {
+      "kind": "schema",
+      "label": "Definir esquema",
+      "summary": "Dá um tipo fixo a cada coluna e diz o que fazer com as outras.",
+      "group": "shape",
+      "params": [
+        {
+          "name": "columns",
+          "label": "Colunas e tipos",
+          "kind": "pairs",
+          "required": true,
+          "default": null,
+          "choices": [
+            {
+              "value": "string",
+              "label": "Texto"
+            },
+            {
+              "value": "int32",
+              "label": "Inteiro (até 2 bilhões)"
+            },
+            {
+              "value": "int64",
+              "label": "Inteiro grande"
+            },
+            {
+              "value": "double",
+              "label": "Número com casas"
+            },
+            {
+              "value": "boolean",
+              "label": "Sim ou não"
+            },
+            {
+              "value": "decimal(2)",
+              "label": "Decimal exato, 2 casas"
+            },
+            {
+              "value": "timestamp",
+              "label": "Data e hora"
+            },
+            {
+              "value": "date",
+              "label": "Data"
+            },
+            {
+              "value": "timestamp(ms)",
+              "label": "Data e hora, de número em ms"
+            },
+            {
+              "value": "date(ms)",
+              "label": "Data, de número em ms"
+            },
+            {
+              "value": "json",
+              "label": "JSON"
+            }
+          ],
+          "help": "",
+          "placeholder": ""
+        },
+        {
+          "name": "extras",
+          "label": "Coluna fora da lista",
+          "kind": "select",
+          "required": false,
+          "default": "reject",
+          "choices": [
+            {
+              "value": "reject",
+              "label": "Recusar o registro"
+            },
+            {
+              "value": "json",
+              "label": "Guardar em _extras"
+            }
+          ],
+          "help": "",
+          "placeholder": ""
+        }
+      ],
+      "example_before": "{\"id\": \"7\", \"x\": 1}",
+      "example_after": "id 7 em inteiro",
+      "note": "Use em origens sem tipos, como MongoDB, Kafka e arquivos."
+    },
+    {
+      "kind": "sql",
+      "label": "Consulta SQL",
+      "summary": "Escolhe, calcula e filtra em uma consulta só.",
+      "group": "shape",
+      "params": [
+        {
+          "name": "sql",
+          "label": "Consulta",
+          "kind": "sql",
+          "required": true,
+          "default": null,
+          "choices": [],
+          "help": "",
+          "placeholder": "SELECT id, upper(nome) AS nome FROM input WHERE uf = 'PE'"
+        },
+        {
+          "name": "missing",
+          "label": "Coluna que falta",
+          "kind": "select",
+          "required": false,
+          "default": "error",
+          "choices": [
+            {
+              "value": "error",
+              "label": "Recusar o registro"
+            },
+            {
+              "value": "null",
+              "label": "Tratar como vazia"
+            }
+          ],
+          "help": "Só importa em origens em que cada registro pode ter colunas diferentes.",
+          "placeholder": ""
+        },
+        {
+          "name": "emit_delete",
+          "label": "Apagar no destino o que deixou de atender",
+          "kind": "toggle",
+          "required": false,
+          "default": true,
+          "choices": [],
+          "help": "Sem isso, uma linha que mudou e saiu do filtro fica no destino com o valor antigo.",
+          "placeholder": ""
+        }
+      ],
+      "example_before": "id, nome, uf",
+      "example_after": "id, NOME",
+      "note": "A tabela se chama input. Cada linha é tratada sozinha: junção, soma, ordem e limite não valem."
+    },
+    {
+      "kind": "mask",
+      "label": "Mascarar dado pessoal",
+      "summary": "Esconde o valor antes de ele chegar ao destino.",
+      "group": "protect",
+      "params": [
+        {
+          "name": "columns",
+          "label": "Colunas",
+          "kind": "columns",
+          "required": true,
+          "default": null,
+          "choices": [],
+          "help": "",
+          "placeholder": ""
+        },
+        {
+          "name": "method",
+          "label": "Método",
+          "kind": "select",
+          "required": false,
+          "default": "hmac",
+          "choices": [
+            {
+              "value": "hmac",
+              "label": "Código fixo (permite cruzar)"
+            },
+            {
+              "value": "partial",
+              "label": "Mostrar só o fim"
+            },
+            {
+              "value": "redact",
+              "label": "Trocar por ***"
+            }
+          ],
+          "help": "",
+          "placeholder": ""
+        },
+        {
+          "name": "keep_last",
+          "label": "Caracteres visíveis",
+          "kind": "number",
+          "required": false,
+          "default": 4,
+          "choices": [],
+          "help": "Um valor mais curto some inteiro.",
+          "placeholder": "",
+          "when": {
+            "field": "method",
+            "values": [
+              "partial"
+            ]
+          }
+        }
+      ],
+      "example_before": "529.982.247-25",
+      "example_after": "**********7-25",
+      "note": "Um registro recusado fica na fila de erros como saiu da origem, sem máscara."
+    },
+    {
+      "kind": "filter",
+      "label": "Filtrar registros",
+      "summary": "Deixa passar só o que atende a uma condição.",
+      "group": "check",
+      "params": [
+        {
+          "name": "expression",
+          "label": "Condição",
+          "kind": "expression",
+          "required": true,
+          "default": null,
+          "choices": [],
+          "help": "",
+          "placeholder": "status = 'pago' AND valor > 10"
+        },
+        {
+          "name": "missing",
+          "label": "Coluna que falta",
+          "kind": "select",
+          "required": false,
+          "default": "error",
+          "choices": [
+            {
+              "value": "error",
+              "label": "Recusar o registro"
+            },
+            {
+              "value": "null",
+              "label": "Tratar como vazia"
+            }
+          ],
+          "help": "Só importa em origens em que cada registro pode ter colunas diferentes.",
+          "placeholder": ""
+        },
+        {
+          "name": "emit_delete",
+          "label": "Apagar no destino o que deixou de atender",
+          "kind": "toggle",
+          "required": false,
+          "default": true,
+          "choices": [],
+          "help": "Sem isso, uma linha que mudou e saiu do filtro fica no destino com o valor antigo.",
+          "placeholder": ""
+        }
+      ],
+      "example_before": "pago\ncancelado",
+      "example_after": "pago",
+      "note": ""
+    },
+    {
+      "kind": "validate",
+      "label": "Validar regras",
+      "summary": "Manda para a fila de erros o registro que quebra uma regra.",
+      "group": "check",
+      "params": [
+        {
+          "name": "rules",
+          "label": "Regras",
+          "kind": "rules",
+          "required": true,
+          "default": null,
+          "choices": [
+            {
+              "value": "required",
+              "label": "É obrigatória"
+            },
+            {
+              "value": "cpf",
+              "label": "É um CPF válido"
+            },
+            {
+              "value": "cnpj",
+              "label": "É um CNPJ válido"
+            },
+            {
+              "value": "email",
+              "label": "É um e-mail"
+            },
+            {
+              "value": "regex",
+              "label": "Segue o padrão"
+            },
+            {
+              "value": "range",
+              "label": "Fica no intervalo"
+            },
+            {
+              "value": "in",
+              "label": "Está na lista"
+            }
+          ],
+          "help": "O intervalo é como 0..100. A lista separa os valores com vírgula.",
+          "placeholder": ""
+        }
+      ],
+      "example_before": "email sem @",
+      "example_after": "na fila de erros",
+      "note": ""
+    },
+    {
+      "kind": "metadata",
+      "label": "Adicionar metadados",
+      "summary": "Grava de onde o registro veio, a hora e uma soma de verificação.",
+      "group": "check",
+      "params": [
+        {
+          "name": "source",
+          "label": "Lugar na origem",
+          "kind": "toggle",
+          "required": false,
+          "default": true,
+          "choices": [],
+          "help": "",
+          "placeholder": ""
+        },
+        {
+          "name": "time",
+          "label": "Hora da mudança",
+          "kind": "toggle",
+          "required": false,
+          "default": true,
+          "choices": [],
+          "help": "",
+          "placeholder": ""
+        },
+        {
+          "name": "checksum",
+          "label": "Soma de verificação",
+          "kind": "toggle",
+          "required": false,
+          "default": true,
+          "choices": [],
+          "help": "",
+          "placeholder": ""
+        }
+      ],
+      "example_before": "id 1",
+      "example_after": "id 1, _pipedeck_source, _pipedeck_ts",
+      "note": ""
+    }
+  ],
+  "templates": [
+    {
+      "id": "mirror",
+      "name": "Cópia exata",
+      "summary": "Copia sem transformar.",
+      "hints": [],
+      "steps": []
+    },
+    {
+      "id": "no-repeats",
+      "name": "Sem duplicados",
+      "summary": "Descarta registros iguais aos anteriores.",
+      "hints": [],
+      "steps": [
+        {
+          "kind": "dedup",
+          "config": {
+            "mode": "key",
+            "window": "24h"
+          }
+        }
+      ]
+    },
+    {
+      "id": "personal-data",
+      "name": "Dados pessoais protegidos",
+      "summary": "Troca CPF, e-mail, telefone e nome por um código fixo.",
+      "hints": [
+        "cpf",
+        "cnpj",
+        "email",
+        "e_mail",
+        "telefone",
+        "celular",
+        "nome",
+        "name",
+        "phone",
+        "documento",
+        "rg"
+      ],
+      "steps": [
+        {
+          "kind": "mask",
+          "config": {
+            "columns": "$columns",
+            "method": "hmac"
+          }
+        }
+      ]
+    },
+    {
+      "id": "cleanup",
+      "name": "Limpeza de textos",
+      "summary": "Tira espaços das pontas e registros duplicados.",
+      "hints": [
+        "nome",
+        "email",
+        "cidade",
+        "endereco",
+        "descricao",
+        "name",
+        "city",
+        "address"
+      ],
+      "steps": [
+        {
+          "kind": "normalize",
+          "config": {
+            "columns": {
+              "$columns": "trim"
+            }
+          }
+        },
+        {
+          "kind": "dedup",
+          "config": {
+            "mode": "key",
+            "window": "24h"
+          }
+        }
+      ]
+    },
+    {
+      "id": "traceable",
+      "name": "Com metadados",
+      "summary": "Grava origem, hora e soma de verificação em cada linha.",
+      "hints": [],
+      "steps": [
+        {
+          "kind": "metadata",
+          "config": {
+            "source": true,
+            "time": true,
+            "checksum": true
+          }
+        }
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "name": "cpf_valido",
+      "signature": "cpf_valido(texto)",
+      "summary": "Diz se o CPF é válido, com ou sem pontuação.",
+      "example": "cpf_valido(documento)"
+    },
+    {
+      "name": "cnpj_valido",
+      "signature": "cnpj_valido(texto)",
+      "summary": "Diz se o CNPJ é válido, inclusive o que tem letras.",
+      "example": "cnpj_valido(documento)"
+    },
+    {
+      "name": "email_valido",
+      "signature": "email_valido(texto)",
+      "summary": "Diz se o texto parece um e-mail.",
+      "example": "email_valido(email)"
+    },
+    {
+      "name": "formata_cpf",
+      "signature": "formata_cpf(texto)",
+      "summary": "Põe pontos e traço. Um CPF inválido vira vazio.",
+      "example": "formata_cpf(documento)"
+    },
+    {
+      "name": "formata_cnpj",
+      "signature": "formata_cnpj(texto)",
+      "summary": "Põe pontos, barra e traço. Um CNPJ inválido vira vazio.",
+      "example": "formata_cnpj(documento)"
+    },
+    {
+      "name": "so_digitos",
+      "signature": "so_digitos(texto)",
+      "summary": "Tira tudo o que não é dígito.",
+      "example": "so_digitos(telefone)"
+    },
+    {
+      "name": "sem_acentos",
+      "signature": "sem_acentos(texto)",
+      "summary": "Tira os acentos.",
+      "example": "sem_acentos(cidade) = 'Sao Paulo'"
+    },
+    {
+      "name": "numero_br",
+      "signature": "numero_br(texto)",
+      "summary": "Troca 1.234,56 por 1234.56. Um texto que não é número vira vazio.",
+      "example": "CAST(numero_br(preco) AS DECIMAL(12, 2))"
+    },
+    {
+      "name": "campo_json",
+      "signature": "campo_json(json, caminho)",
+      "summary": "Pega um valor de dentro de um JSON.",
+      "example": "campo_json(cliente, 'endereco.cidade')"
+    },
+    {
+      "name": "coalesce",
+      "signature": "coalesce(a, b, ...)",
+      "summary": "O primeiro valor que não está vazio.",
+      "example": "coalesce(apelido, nome)"
+    },
+    {
+      "name": "nullif",
+      "signature": "nullif(a, b)",
+      "summary": "Vazio quando os dois são iguais. Evita a divisão por zero.",
+      "example": "total / nullif(quantidade, 0)"
+    },
+    {
+      "name": "CASE",
+      "signature": "CASE WHEN condição THEN a ELSE b END",
+      "summary": "Escolhe um valor por uma condição.",
+      "example": "CASE WHEN valor > 100 THEN 'alto' ELSE 'baixo' END"
+    },
+    {
+      "name": "CAST",
+      "signature": "CAST(valor AS tipo)",
+      "summary": "Troca o tipo do valor.",
+      "example": "CAST(codigo AS BIGINT)"
+    },
+    {
+      "name": "upper",
+      "signature": "upper(texto)",
+      "summary": "Letras maiúsculas.",
+      "example": "upper(uf)"
+    },
+    {
+      "name": "lower",
+      "signature": "lower(texto)",
+      "summary": "Letras minúsculas.",
+      "example": "lower(email)"
+    },
+    {
+      "name": "trim",
+      "signature": "trim(texto)",
+      "summary": "Tira espaços das pontas.",
+      "example": "trim(nome)"
+    },
+    {
+      "name": "concat",
+      "signature": "concat(a, b, ...)",
+      "summary": "Junta textos.",
+      "example": "concat(nome, ' ', sobrenome)"
+    },
+    {
+      "name": "substr",
+      "signature": "substr(texto, início, tamanho)",
+      "summary": "Um pedaço do texto. O primeiro caractere é o 1.",
+      "example": "substr(cep, 1, 5)"
+    },
+    {
+      "name": "replace",
+      "signature": "replace(texto, de, para)",
+      "summary": "Troca um pedaço do texto.",
+      "example": "replace(codigo, '-', '')"
+    },
+    {
+      "name": "split_part",
+      "signature": "split_part(texto, separador, posição)",
+      "summary": "Uma parte do texto. A primeira é a 1.",
+      "example": "split_part(email, '@', 2)"
+    },
+    {
+      "name": "regexp_like",
+      "signature": "regexp_like(texto, padrão)",
+      "summary": "Diz se o texto segue um padrão.",
+      "example": "regexp_like(placa, '^[A-Z]{3}')"
+    },
+    {
+      "name": "round",
+      "signature": "round(número, casas)",
+      "summary": "Arredonda.",
+      "example": "round(preco * 1.1, 2)"
+    },
+    {
+      "name": "date_trunc",
+      "signature": "date_trunc(parte, data)",
+      "summary": "Corta uma data no dia, no mês ou no ano.",
+      "example": "date_trunc('month', criado_em)"
+    },
+    {
+      "name": "date_part",
+      "signature": "date_part(parte, data)",
+      "summary": "Um pedaço da data, como o ano.",
+      "example": "date_part('year', criado_em)"
+    }
+  ]
+}

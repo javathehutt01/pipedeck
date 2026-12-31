@@ -1,0 +1,30 @@
+# Valores para o EKS com Auto Mode. O comando "make deploy CLOUD=aws" usa este arquivo.
+state: postgres
+
+worker:
+  autoscaling: { enabled: true, minReplicas: 2, maxReplicas: 6 }
+
+ingress:
+  className: alb
+  annotations:
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    alb.ingress.kubernetes.io/healthcheck-path: /readyz
+
+extraObjects:
+  - |
+    apiVersion: eks.amazonaws.com/v1
+    kind: IngressClassParams
+    metadata: { name: alb }
+    spec:
+      scheme: internet-facing
+      certificateARNs: {{ .Values.certificateArns | toJson }}
+      # A tela recebe os eventos por uma resposta que fica aberta. O padrão corta em 60 s sem dados.
+      loadBalancerAttributes:
+        - { key: idle_timeout.timeout_seconds, value: "300" }
+  - apiVersion: networking.k8s.io/v1
+    kind: IngressClass
+    metadata: { name: alb }
+    spec:
+      controller: eks.amazonaws.com/alb
+      parameters: { apiGroup: eks.amazonaws.com, kind: IngressClassParams, name: alb }

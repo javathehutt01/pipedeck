@@ -1,0 +1,13 @@
+.brand-mark .shape { fill: var(--mascot); stroke: var(--mascot-line); stroke-linejoin: round; stroke-width: 38; paint-order: stroke; }
+.brand-mark .white { fill: #ffffff; }
+.brand-mark .ink { fill: var(--mascot-eye); }
+.brand-mark :is(.edge, .gill, .stem, .mouth) { fill: none; stroke: var(--mascot-line); stroke-linecap: round; stroke-linejoin: round; }
+.brand-mark .gill { stroke: var(--mascot-gill); }
+.brand-mark .stem { stroke: var(--mascot); }
+.brand-mark .mouth { stroke-width: 22; }
+.brand-mark .lid { fill: var(--mascot-shade); stroke: var(--mascot-line); stroke-linejoin: round; stroke-width: 19; transition: opacity var(--hover) ease; }
+.brand-mark .pupil { transform-box: fill-box; transform-origin: center; transition: transform var(--hover) var(--ease-out); }
+@media (hover: hover) and (pointer: fine) {
+  a:hover .brand-mark .pupil { transform: scale(0.45); }
+  a:hover .brand-mark .lid { opacity: 0; }
+}

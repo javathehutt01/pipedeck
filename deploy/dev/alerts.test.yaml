@@ -1,0 +1,63 @@
+# Testes dos alertas, para o "promtool test rules". O scripts/chart.sh roda.
+rule_files: [../chart/files/alerts.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: nada dispara com tudo bem
+    interval: 1m
+    input_series:
+      - { series: 'pipedeck_build_info{version="2.0.0"}', values: "1x60" }
+      # Uma réplica sem o banco não é uma queda: a outra ainda alcança.
+      - { series: 'pipedeck_state_up{instance="a"}', values: "1x60" }
+      - { series: 'pipedeck_state_up{instance="b"}', values: "0x60" }
+      - { series: 'pipedeck_pipeline_phase{pipeline="loja",phase="running"}', values: "1x60" }
+      - { series: 'pipedeck_pipeline_lag_seconds{pipeline="loja"}', values: "2x60" }
+      # Parado a pedido: o último atraso não importa mais.
+      - { series: 'pipedeck_pipeline_phase{pipeline="pausado",phase="stopped"}', values: "1x60" }
+      - { series: 'pipedeck_pipeline_lag_seconds{pipeline="pausado"}', values: "9000x60" }
+      - { series: 'pipedeck_dead_letters{pipeline="loja"}', values: "0x60" }
+      - { series: 'pipedeck_next_run_timestamp_seconds{pipeline="noite"}', values: "7200x60" }
+      - { series: 'pipedeck_worker_pipelines{instance="a"}', values: "3x60" }
+      - { series: 'pipedeck_worker_capacity{instance="a"}', values: "8x60" }
+      - { series: 'pipedeck_leases_lost_total{instance="a"}', values: "0x20 1x40" }
+      - { series: 'pipedeck_http_request_seconds_count{status="200"}', values: "0+60x60" }
+      - { series: 'pipedeck_http_request_seconds_count{status="500"}', values: "0+1x60" }
+    promql_expr_test:
+      - { expr: 'count by (alertname, pipeline) (ALERTS{alertstate="firing"})', eval_time: 50m, exp_samples: [] }
+
+  - name: cada problema dispara o seu alerta, e só depois do prazo
+    interval: 1m
+    input_series:
+      - { series: 'pipedeck_state_up{instance="a"}', values: "0x60" }
+      - { series: 'pipedeck_pipeline_phase{pipeline="parou",phase="failed"}', values: "1x60" }
+      - { series: 'pipedeck_pipeline_phase{pipeline="insiste",phase="retrying"}', values: "1x60" }
+      - { series: 'pipedeck_pipeline_phase{pipeline="espera",phase="queued"}', values: "1x60" }
+      - { series: 'pipedeck_pipeline_phase{pipeline="lento",phase="running"}', values: "1x60" }
+      - { series: 'pipedeck_pipeline_lag_seconds{pipeline="lento"}', values: "1200x60" }
+      - { series: 'pipedeck_dead_letters{pipeline="lento"}', values: "3x60" }
+      - { series: 'pipedeck_next_run_timestamp_seconds{pipeline="noite"}', values: "600x60" }
+      - { series: 'pipedeck_worker_pipelines{instance="a"}', values: "8x60" }
+      - { series: 'pipedeck_worker_capacity{instance="a"}', values: "8x60" }
+      - { series: 'pipedeck_leases_lost_total{instance="a"}', values: "0+1x60" }
+      - { series: 'pipedeck_http_request_seconds_count{status="200"}', values: "0+60x60" }
+      - { series: 'pipedeck_http_request_seconds_count{status="503"}', values: "0+20x60" }
+    promql_expr_test:
+      - expr: count by (alertname, pipeline) (ALERTS{alertstate="firing"})
+        eval_time: 3m
+        exp_samples:
+          - { labels: '{alertname="PipedeckBancoDeEstadoForaDoAr"}', value: 1 }
+          - { labels: '{alertname="PipedeckPipelineParou",pipeline="parou"}', value: 1 }
+      - expr: count by (alertname, pipeline) (ALERTS{alertstate="firing"})
+        eval_time: 50m
+        exp_samples:
+          - { labels: '{alertname="PipedeckForaDoAr"}', value: 1 }
+          - { labels: '{alertname="PipedeckBancoDeEstadoForaDoAr"}', value: 1 }
+          - { labels: '{alertname="PipedeckPipelineParou",pipeline="parou"}', value: 1 }
+          - { labels: '{alertname="PipedeckPipelineTentaDeNovo",pipeline="insiste"}', value: 1 }
+          - { labels: '{alertname="PipedeckSemWorkerLivre",pipeline="espera"}', value: 1 }
+          - { labels: '{alertname="PipedeckAtraso",pipeline="lento"}', value: 1 }
+          - { labels: '{alertname="PipedeckFilaDeErros",pipeline="lento"}', value: 1 }
+          - { labels: '{alertname="PipedeckCargaNaoComecou",pipeline="noite"}', value: 1 }
+          - { labels: '{alertname="PipedeckWorkersQuaseCheios"}', value: 1 }
+          - { labels: '{alertname="PipedeckPosseInstavel"}', value: 1 }
+          - { labels: '{alertname="PipedeckErrosNaApi"}', value: 1 }

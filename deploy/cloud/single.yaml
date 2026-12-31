@@ -1,0 +1,18 @@
+# Uma máquina só, como um k3s: um pod, um SQLite em volume e nada mais para cuidar.
+#
+#   helm install pipedeck deploy/chart -n pipedeck --create-namespace -f deploy/cloud/single.yaml --set ingress.host=dados.empresa.com
+state: sqlite
+
+worker:
+  capacity: 8
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { memory: 2Gi }
+
+persistence:
+  size: 10Gi
+
+ingress:
+  enabled: true
+  className: traefik
+  tlsSecret: pipedeck-tls

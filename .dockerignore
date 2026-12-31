@@ -1,0 +1,14 @@
+# Só entra o que a imagem usa. Assim um segredo solto na pasta não vai para o contexto.
+*
+!Cargo.toml
+!Cargo.lock
+!crates
+!web
+web/node_modules
+web/dist
+web/test-results
+web/playwright-report
+**/target
+**/*.db
+**/*.key
+**/.env*

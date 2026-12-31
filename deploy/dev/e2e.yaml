@@ -1,0 +1,20 @@
+# Muda o compose.yaml para os testes de queda: o servidor fica separado, e dois workers disputam os pipelines.
+# Quem usa é scripts/e2e.py, com outro nome de projeto e outras portas. O ambiente do "make up" fica como está.
+services:
+  pipedeck:
+    command: [server]
+    # O teste derruba com kill -9 e decide a hora de voltar.
+    restart: "no"
+
+  worker-a: &worker
+    extends: { file: compose.yaml, service: pipedeck }
+    hostname: worker-a
+    # O merge do compose soma listas. Sem o reset, os workers disputariam a porta do servidor.
+    ports: !reset []
+    build: !reset null
+    command: [worker]
+    restart: "no"
+
+  worker-b:
+    <<: *worker
+    hostname: worker-b

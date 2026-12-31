@@ -1,0 +1,25 @@
+{{- $workload := ternary (printf "deployment/%s-server" (include "pipedeck.fullname" .)) (printf "statefulset/%s" (include "pipedeck.fullname" .)) (eq .Values.state "postgres") -}}
+Pipedeck {{ include "pipedeck.tag" . }} instalado em {{ .Release.Namespace }}.
+
+1. Espere o servidor iniciar.
+   kubectl -n {{ .Release.Namespace }} rollout status {{ $workload }}
+{{- if .Values.ingress.enabled }}
+
+2. Abra http{{ if .Values.ingress.tlsSecret }}s{{ end }}://{{ .Values.ingress.host }}
+{{- else if .Values.gateway.hosts }}
+
+2. Abra https://{{ first .Values.gateway.hosts }}
+{{- else }}
+
+2. Rode este comando e abra http://localhost:8090.
+   kubectl -n {{ .Release.Namespace }} port-forward service/{{ include "pipedeck.fullname" . }} 8090:{{ .Values.service.port }}
+{{- end }}
+{{- if not (include "pipedeck.hasAdmin" .) }}
+
+3. Crie a primeira conta. A tela pede o código que o servidor escreveu no log.
+   kubectl -n {{ .Release.Namespace }} logs {{ $workload }} | grep 'primeira conta'
+{{- end }}
+{{- if not (include "pipedeck.hasMasterKey" .) }}
+
+Atenção: a chave que cifra as credenciais fica no volume de dados. Guarde uma cópia dela em um cofre.
+{{- end }}

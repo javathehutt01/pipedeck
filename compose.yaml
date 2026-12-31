@@ -1,0 +1,197 @@
+# Ambiente local: o Pipedeck, o banco de estado, dois bancos de origem e um de destino.
+#
+#   make up                    sobe tudo e cria os pipelines de exemplo
+#   make up PROFILES=kafka     sobe também um perfil: trafego, kafka, arquivos, mongo ou observabilidade
+#
+# As senhas são públicas e só servem aqui. Toda porta abre só em 127.0.0.1, e nenhuma é a porta padrão do sistema.
+# Todo serviço tem limite de memória, para não derrubar outros contêineres da máquina.
+name: pipedeck
+
+x-logging: &logging
+  driver: local
+  options: { max-size: 10m, max-file: "3" }
+
+x-service: &service
+  restart: unless-stopped
+  logging: *logging
+
+# O mesmo contêiner serve para "pipedeck", "pipedeck server" e "pipedeck worker".
+x-pipedeck: &pipedeck
+  <<: *service
+  image: ${PIPEDECK_IMAGE:-pipedeck:dev}
+  environment: &pipedeck-env
+    PIPEDECK_DATABASE_URL: postgres://pipedeck:pipedeck@state:5432/pipedeck?sslmode=disable
+    # Chave pública, só para este ambiente. Em outro lugar, crie a sua: openssl rand -base64 32
+    PIPEDECK_MASTER_KEY: ${PIPEDECK_MASTER_KEY:-cGlwZWRlY2stZGV2LXBpcGVkZWNrLWRldi1rZXktMDE=}
+    PIPEDECK_ADMIN_LOGIN: ${PIPEDECK_ADMIN_LOGIN:-admin}
+    PIPEDECK_ADMIN_PASSWORD: ${PIPEDECK_ADMIN_PASSWORD:-pipedeck-dev}
+    PIPEDECK_WORKER_CAPACITY: ${PIPEDECK_WORKER_CAPACITY:-8}
+    OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    RUST_LOG: ${RUST_LOG:-info}
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  mem_limit: ${PIPEDECK_MEMORY:-1g}
+  # Tempo para entregar o que está em andamento antes de sair.
+  stop_grace_period: 30s
+  depends_on: { state: { condition: service_healthy } }
+
+services:
+  pipedeck:
+    <<: *pipedeck
+    build:
+      context: .
+      args: { CARGO_BUILD_JOBS: "${CARGO_BUILD_JOBS:-}" }
+    ports: ["127.0.0.1:${PIPEDECK_PORT:-8090}:8090"]
+
+  # Cadastros, posições e histórico. Na nuvem, este papel é do RDS ou do Cloud SQL.
+  state:
+    <<: *service
+    image: postgres:18@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+    command: [-c, shared_buffers=64MB, -c, max_connections=60]
+    environment: { POSTGRES_USER: pipedeck, POSTGRES_PASSWORD: pipedeck, POSTGRES_DB: pipedeck }
+    volumes: [state:/var/lib/postgresql]
+    mem_limit: 256m
+    healthcheck: { test: [CMD, pg_isready, -h, 127.0.0.1, -U, pipedeck], interval: 3s, retries: 40 }
+
+  # Uma loja: clientes, produtos, pedidos e itens, com wal_level=logical para o modo contínuo.
+  source:
+    <<: *service
+    image: postgres:18@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+    command: [-c, wal_level=logical, -c, max_replication_slots=20, -c, max_wal_senders=20, -c, max_slot_wal_keep_size=2GB, -c, shared_buffers=96MB]
+    environment: { POSTGRES_USER: loja, POSTGRES_PASSWORD: loja, POSTGRES_DB: loja }
+    ports: ["127.0.0.1:${SOURCE_PORT:-15432}:5432"]
+    volumes: [source:/var/lib/postgresql, ./deploy/dev/source-postgres:/docker-entrypoint-initdb.d:ro]
+    mem_limit: 512m
+    healthcheck: { test: [CMD-SHELL, "psql -h 127.0.0.1 -U loja -d loja -qc 'select 1 from pedidos limit 1'"], interval: 3s, retries: 60 }
+
+  # As entregas da loja, com o binlog no formato que o modo contínuo pede.
+  source-mysql:
+    <<: *service
+    image: mysql:8.4@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea
+    command: [--server-id=1, --log-bin=binlog, --binlog-format=ROW, --binlog-row-image=FULL, --binlog-row-metadata=FULL, --binlog-expire-logs-seconds=259200, --gtid-mode=ON, --enforce-gtid-consistency=ON, --innodb-buffer-pool-size=96M, --performance-schema=OFF]
+    environment: { MYSQL_ROOT_PASSWORD: logistica, MYSQL_DATABASE: logistica }
+    ports: ["127.0.0.1:${SOURCE_MYSQL_PORT:-13306}:3306"]
+    volumes: [source-mysql:/var/lib/mysql, ./deploy/dev/source-mysql:/docker-entrypoint-initdb.d:ro]
+    mem_limit: 768m
+    healthcheck: { test: [CMD-SHELL, "mysql -h127.0.0.1 -upipedeck -ppipedeck logistica -e 'select 1 from entregas limit 1'"], interval: 5s, retries: 60 }
+
+  # O destino: o banco de análises, que começa vazio.
+  target:
+    <<: *service
+    image: postgres:18@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+    command: [-c, shared_buffers=96MB]
+    environment: { POSTGRES_USER: analise, POSTGRES_PASSWORD: analise, POSTGRES_DB: analise }
+    ports: ["127.0.0.1:${TARGET_PORT:-15433}:5432"]
+    volumes: [target:/var/lib/postgresql, ./deploy/dev/target-postgres:/docker-entrypoint-initdb.d:ro]
+    mem_limit: 512m
+    healthcheck: { test: [CMD, pg_isready, -h, 127.0.0.1, -U, analise], interval: 3s, retries: 40 }
+
+  # Muda a loja sem parar: vendas, pagamentos, cadastros corrigidos e cancelamentos.
+  traffic:
+    <<: *service
+    profiles: [trafego]
+    image: postgres:18@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+    depends_on: { source: { condition: service_healthy } }
+    environment: { PGPASSWORD: loja }
+    entrypoint: [bash, -c, "trap 'exit 0' TERM; while psql -h source -U loja -d loja -qc 'call gera_movimento(20)'; do sleep 1 & wait $$!; done"]
+    mem_limit: 64m
+
+  kafka:
+    <<: *service
+    profiles: [kafka]
+    image: apache/kafka-native:4.4.0@sha256:11fde816adf384402de9f3e57aeaf2c3722ba0671610247817688d07441714b4
+    ports: ["127.0.0.1:${KAFKA_PORT:-19092}:19092"]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      # Dentro da rede do Docker, use kafka:9092. Na sua máquina, use 127.0.0.1:19092: a porta só abre em IPv4, e
+      # localhost pode ser o endereço IPv6.
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,HOST://:19092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,HOST://127.0.0.1:${KAFKA_PORT:-19092}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      # Um broker só: os tópicos internos e as transações não podem pedir três cópias.
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    mem_limit: 640m
+    healthcheck: { test: [CMD-SHELL, "bash -c '</dev/tcp/127.0.0.1/9092'"], interval: 3s, retries: 40 }
+
+  # Um serviço compatível com o S3. O projeto MinIO não publica mais imagens; esta vem da Pigsty.
+  minio:
+    <<: *service
+    profiles: [arquivos]
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
+    # Uma pasta na raiz dos dados é um bucket.
+    entrypoint: [sh, -c, "mkdir -p /data/pipedeck && exec minio server /data --console-address :9001"]
+    environment: { MINIO_ROOT_USER: pipedeck, MINIO_ROOT_PASSWORD: pipedeck-dev }
+    ports: ["127.0.0.1:${MINIO_PORT:-19000}:9000", "127.0.0.1:${MINIO_CONSOLE_PORT:-19001}:9001"]
+    volumes: [minio:/data]
+    mem_limit: 384m
+    healthcheck: { test: [CMD-SHELL, "curl -sf http://127.0.0.1:9000/minio/health/live"], interval: 3s, retries: 40 }
+
+  # Um replica set de um nó, porque o modo contínuo e as transações pedem um.
+  mongo:
+    <<: *service
+    profiles: [mongo]
+    image: mongo:8@sha256:34be06c7f5c32c92e765027e9a06b6dd7765906e724a809e3e988155695bf236
+    command: [--replSet, rs0, --bind_ip_all, --wiredTigerCacheSizeGB, "0.25"]
+    ports: ["127.0.0.1:${MONGO_PORT:-17017}:27017"]
+    volumes: [mongo:/data/db, ./deploy/dev/mongo:/dev-scripts:ro]
+    mem_limit: 640m
+    healthcheck: { test: [CMD, mongosh, --quiet, --file, /dev-scripts/ready.js], interval: 5s, timeout: 10s, retries: 40 }
+
+  prometheus:
+    <<: *service
+    profiles: [observabilidade]
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.retention.time=3d, --storage.tsdb.retention.size=1GB]
+    ports: ["127.0.0.1:${PROMETHEUS_PORT:-19090}:9090"]
+    volumes:
+      - ./deploy/dev/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/chart/files/alerts.yaml:/etc/prometheus/alerts.yaml:ro
+      - prometheus:/prometheus
+    mem_limit: 384m
+
+  # Abre sem senha, só para leitura. O painel é o mesmo do chart.
+  grafana:
+    <<: *service
+    profiles: [observabilidade]
+    image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_PASSWORD: pipedeck-dev
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/dashboard.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    ports: ["127.0.0.1:${GRAFANA_PORT:-13000}:3000"]
+    volumes:
+      - ./deploy/dev/grafana/datasources.yaml:/etc/grafana/provisioning/datasources/pipedeck.yaml:ro
+      - ./deploy/dev/grafana/dashboards.yaml:/etc/grafana/provisioning/dashboards/pipedeck.yaml:ro
+      - ./deploy/chart/files/dashboard.json:/var/lib/grafana/dashboards/dashboard.json:ro
+    mem_limit: 512m
+
+  # Guarda os rastros na memória. Eles somem quando o contêiner reinicia.
+  jaeger:
+    <<: *service
+    profiles: [observabilidade]
+    image: jaegertracing/jaeger:2.23.0@sha256:3823829974ccfc2485d2e48b165579091f32295022ae80ca49704e2f4834116e
+    ports: ["127.0.0.1:${JAEGER_PORT:-16686}:16686"]
+    mem_limit: 384m
+
+volumes:
+  state:
+  source:
+  source-mysql:
+  target:
+  minio:
+  mongo:
+  prometheus:

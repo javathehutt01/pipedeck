@@ -1,0 +1,149 @@
+/*
+ * Os valores da tela. A regra está em docs/design.md: roxo é lugar, quente é resposta.
+ * Componente nenhum escreve cor. Ele usa um papel daqui.
+ */
+:root {
+  /* Os três lugares do caminho. Mesma escada de claridade em OKLCH, então nenhum pesa mais que o outro. */
+  --source-1: #eeefff; --source-2: #cdcef8; --source-3: #9596de; --source-4: #605caf; --source-5: #413c83; --source-6: #262251;
+  --transform-1: #f4ecfc; --transform-2: #ddc9f1; --transform-3: #b18cd1; --transform-4: #7d52a1; --transform-5: #593376; --transform-6: #351c49;
+  --destination-1: #faebf7; --destination-2: #ebc5e3; --destination-3: #c685ba; --destination-4: #934988; --destination-5: #6a2b62; --destination-6: #41183b;
+
+  --font-title: "Gabarito Variable", "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+  --font-text: "Atkinson Hyperlegible Next Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-code: "Atkinson Hyperlegible Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --radius: 10px;
+  --radius-card: 14px;
+  --radius-small: 6px;
+  --gap: 24px;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --hover: 150ms;
+  --press: 160ms;
+
+  /* O menu é o mesmo nos dois temas e ancora a página. */
+  --menu: #1e122e;
+  --menu-raised: #312344;
+  --menu-line: #3a2b50;
+  --menu-text: #ded8ea;
+  --menu-text-2: #b8acce;
+  --menu-current: #593376;
+  --menu-current-text: #ffffff;
+  --menu-button: #f6f3fb;
+  --menu-button-hover: #ded8ea;
+  --menu-button-text: #27173b;
+
+  /* O Corti e a marca, e mais nada. */
+  --mascot: #f497bd;
+  --mascot-line: #3a1550;
+  --mascot-shade: #dd76a4;
+  --mascot-gill: #8f4ccb;
+  --mascot-eye: #2a1040;
+
+  /* Texto sobre o campo cheio de um lugar. */
+  --on-solid: #ffffff;
+}
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --paper: #ffffff;
+  --mist: #f6f3fb;
+  --sky: #e9e2f6;
+  --ink: #27173b;
+  --ink-2: #5c4f70;
+  --line: #d4cde1;
+  --outline: #817595;
+  --hover-bg: #f1ecf8;
+
+  --primary: #6d3ab6;
+  --primary-hover: #5b2da0;
+  --on-primary: #ffffff;
+  --link: #6d3ab6;
+  --chosen: #f1ebfb;
+
+  --ok: #2c7a58;
+  --ok-bg: #e0f3e9;
+  --ok-text: #1d5a40;
+  --warn: #efcb5e;
+  --warn-bg: #faf1d3;
+  --on-warn: #27173b;
+  --warn-text: #6b4f0e;
+  --bad: #b3283f;
+  --bad-bg: #fde8eb;
+  --bad-text: #97203a;
+  --bad-hover: #97203a;
+  --on-bad: #ffffff;
+  --neutral-bg: #ebe6f3;
+
+  --focus: #27173b;
+  --veil: rgb(30 18 46 / 0.55);
+  --arrow: url("../art/textures/arrow-light.svg");
+
+  /* Os pares do gráfico passaram no validador de daltonismo, sobre o papel de cada tema. */
+  --chart-read: #5552c8;
+  --chart-delivered: #c94f9c;
+  --chart-grid: #e6e1ef;
+
+  --source-bg: var(--source-1); --source-soft: var(--source-2); --source-mark: var(--source-4); --source-text: var(--source-5); --source-solid: var(--source-5); --source-weave: var(--source-4);
+  --transform-bg: var(--transform-1); --transform-soft: var(--transform-2); --transform-mark: var(--transform-4); --transform-text: var(--transform-5); --transform-solid: var(--transform-5); --transform-weave: var(--transform-4);
+  --destination-bg: var(--destination-1); --destination-soft: var(--destination-2); --destination-mark: var(--destination-4); --destination-text: var(--destination-5); --destination-solid: var(--destination-5); --destination-weave: var(--destination-4);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #271a3a;
+  --mist: #1e122e;
+  --sky: #312344;
+  --ink: #f6f3fb;
+  --ink-2: #c7bbdb;
+  --line: #453956;
+  --outline: #a79eb8;
+  --hover-bg: #302245;
+
+  --primary: #f497bd;
+  --primary-hover: #f9b7d1;
+  --on-primary: #27173b;
+  --link: #dcbcf6;
+  --chosen: #3b2954;
+
+  --ok: #7fd1a8;
+  --ok-bg: #1f3d37;
+  --ok-text: #a5e3c4;
+  --warn: #efcb5e;
+  --warn-bg: #463a2c;
+  --on-warn: #27173b;
+  --warn-text: #f5dc8e;
+  --bad: #ff9aa8;
+  --bad-bg: #4c2036;
+  --bad-text: #ffb9c3;
+  --bad-hover: #ffb9c3;
+  --on-bad: #27173b;
+  --neutral-bg: #3a2b50;
+
+  --focus: #ffffff;
+  --veil: rgb(8 4 14 / 0.7);
+  --arrow: url("../art/textures/arrow-dark.svg");
+
+  --chart-read: #8583ea;
+  --chart-delivered: #cf5fa6;
+  --chart-grid: #3a2b50;
+
+  --source-bg: #2d2a61; --source-soft: #3d397c; --source-mark: var(--source-3); --source-text: var(--source-2); --source-solid: #37336f; --source-weave: var(--source-4);
+  --transform-bg: #402659; --transform-soft: #553374; --transform-mark: var(--transform-3); --transform-text: var(--transform-2); --transform-solid: #4c2c66; --transform-weave: var(--transform-4);
+  --destination-bg: #4d2147; --destination-soft: #642e5d; --destination-mark: var(--destination-3); --destination-text: var(--destination-2); --destination-solid: #5b2654; --destination-weave: var(--destination-4);
+}
+
+/* Uma peça de um lugar lê só estes nomes. Quem escolhe o lugar é `data-role`. */
+[data-role="source"] {
+  --role-bg: var(--source-bg); --role-soft: var(--source-soft); --role-mark: var(--source-mark); --role-text: var(--source-text); --role-solid: var(--source-solid); --role-weave: var(--source-weave);
+  --weave: url("../art/textures/source.svg"); --weave-size: 240px 56px;
+}
+[data-role="transform"] {
+  --role-bg: var(--transform-bg); --role-soft: var(--transform-soft); --role-mark: var(--transform-mark); --role-text: var(--transform-text); --role-solid: var(--transform-solid); --role-weave: var(--transform-weave);
+  --weave: url("../art/textures/transform.svg"); --weave-size: 200px 48px;
+}
+[data-role="destination"] {
+  --role-bg: var(--destination-bg); --role-soft: var(--destination-soft); --role-mark: var(--destination-mark); --role-text: var(--destination-text); --role-solid: var(--destination-solid); --role-weave: var(--destination-weave);
+  --weave: url("../art/textures/destination.svg"); --weave-size: 32px 32px;
+}

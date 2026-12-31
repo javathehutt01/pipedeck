@@ -1,0 +1,30 @@
+[package]
+name = "pipedeck-core"
+description = "Contratos do Pipedeck: modelo, lotes e conectores"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+ts-rs.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+ahash.workspace = true
+arrow.workspace = true
+base64.workspace = true
+bytes.workspace = true
+zeroize.workspace = true
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[dev-dependencies]
+proptest.workspace = true

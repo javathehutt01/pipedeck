@@ -1,0 +1,147 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  scrollbar-color: var(--outline) transparent;
+}
+
+body {
+  margin: 0;
+  min-height: 100svh;
+  background: var(--mist);
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+h1, h2, h3, h4, p, ul, ol, dl, dd, figure, fieldset, pre {
+  margin: 0;
+  padding: 0;
+}
+
+fieldset {
+  border: 0;
+  min-width: 0;
+}
+
+legend {
+  padding: 0;
+}
+
+ul, ol {
+  list-style: none;
+}
+
+h1, h2, h3, h4 {
+  /* O nome de um pipeline pode ter 80 letras sem um espaço. */
+  overflow-wrap: anywhere;
+  min-width: 0;
+  font-family: var(--font-title);
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+h1 { font-size: 2rem; }
+h2 { font-size: 1.25rem; }
+h3 { font-size: 1.0625rem; }
+
+p { text-wrap: pretty; }
+
+a {
+  color: var(--link);
+  text-underline-offset: 0.2em;
+}
+
+button, input, select, textarea {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+button {
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  text-align: inherit;
+  touch-action: manipulation;
+}
+
+button:disabled { cursor: not-allowed; }
+
+code, pre, kbd, .code {
+  font-family: var(--font-code);
+  font-size: 0.9375em;
+  font-variant-ligatures: none;
+}
+
+img, svg {
+  display: block;
+  flex: none;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th { text-align: left; }
+
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+[hidden] { display: none !important; }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.muted { color: var(--ink-2); }
+.small { font-size: 0.875rem; }
+.strong { font-weight: 700; }
+.break { overflow-wrap: anywhere; }
+.nowrap { white-space: nowrap; }
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(6px); }
+}
+@keyframes fade {
+  from { opacity: 0; }
+}
+@keyframes slide-in {
+  from { transform: translateX(-100%); }
+}
+@keyframes spin {
+  to { transform: rotate(1turn); }
+}
+
+/* Menos movimento não é zero: sai o deslocamento e fica a opacidade. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-property: opacity, background-color, border-color, color !important;
+  }
+  .rise, .dialog[open], .drawer[open] { animation-name: fade !important; }
+  .spinner { animation-duration: 2.4s !important; }
+}

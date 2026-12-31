@@ -1,0 +1,53 @@
+{{- include "pipedeck.check" . }}
+{{- if eq .Values.state "postgres" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "pipedeck.fullname" . }}-server
+  labels:
+    {{- include "pipedeck.labels" . | nindent 4 }}
+    app.kubernetes.io/component: server
+spec:
+  replicas: {{ .Values.server.replicas }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels:
+      {{- include "pipedeck.selector" . | nindent 6 }}
+      app.kubernetes.io/component: server
+  template:
+    {{- include "pipedeck.pod" (dict "root" . "component" "server" "values" .Values.server "resources" .Values.server.resources) | nindent 4 }}
+{{- else }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "pipedeck.fullname" . }}
+  labels:
+    {{- include "pipedeck.labels" . | nindent 4 }}
+    app.kubernetes.io/component: all
+spec:
+  # O estado é um SQLite no volume, e só um processo pode gravar nele.
+  replicas: 1
+  serviceName: {{ include "pipedeck.fullname" . }}-metrics
+  selector:
+    matchLabels:
+      {{- include "pipedeck.selector" . | nindent 6 }}
+      app.kubernetes.io/component: all
+  template:
+    {{- $values := merge (dict "terminationGracePeriodSeconds" .Values.worker.terminationGracePeriodSeconds) .Values.server }}
+    {{- include "pipedeck.pod" (dict "root" . "component" "all" "values" $values "resources" .Values.worker.resources) | nindent 4 }}
+  # Remover a instalação não apaga o volume: ele guarda as posições, as credenciais e o histórico.
+  persistentVolumeClaimRetentionPolicy: { whenDeleted: Retain, whenScaled: Retain }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: {{- toYaml .Values.persistence.accessModes | nindent 10 }}
+        {{- with .Values.persistence.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.persistence.size }}
+{{- end }}

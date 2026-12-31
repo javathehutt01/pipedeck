@@ -1,0 +1,158 @@
+image:
+  repository: ghcr.io/javathehutt01/pipedeck
+  # Vazio usa o appVersion do chart.
+  tag: ""
+  # Com um digest (sha256:...), a tag não conta. É a forma mais segura de fixar a imagem.
+  digest: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# Onde o Pipedeck guarda cadastros, posições e histórico.
+#
+#   sqlite    um arquivo em um volume, com servidor e worker no mesmo pod. Serve para uma máquina.
+#   postgres  um banco seu, como RDS ou Cloud SQL, com réplicas do servidor e dos workers.
+state: sqlite
+
+# Os segredos vêm de um Secret seu ou de um que o chart cria com os valores abaixo.
+# Prefira o seu: os valores do chart ficam guardados no histórico do Helm.
+secret:
+  existingSecret: ""
+  # O nome de cada chave dentro do Secret.
+  keys:
+    databaseUrl: database-url
+    masterKey: master-key
+    adminLogin: admin-login
+    adminPassword: admin-password
+  # Só valem sem existingSecret.
+  # postgres://usuario:senha@host:5432/pipedeck?sslmode=require
+  databaseUrl: ""
+  # 32 bytes em base64: openssl rand -base64 32. Cifra as credenciais dos conectores. Guarde uma cópia em um cofre.
+  # Com sqlite, vazio cria a chave no volume de dados.
+  masterKey: ""
+  # A primeira conta. Vazio usa o código que o servidor escreve no log.
+  adminLogin: ""
+  adminPassword: ""
+  # Com existingSecret, diga se ele tem as chaves da primeira conta.
+  hasAdmin: true
+
+server:
+  # Só vale com postgres. Com sqlite, existe um pod só.
+  replicas: 2
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
+  # O balanceador leva alguns segundos para tirar o pod da lista.
+  preStopSeconds: 5
+  terminationGracePeriodSeconds: 40
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  priorityClassName: ""
+
+# Só vale com postgres. Com sqlite, o servidor também executa os pipelines, com worker.capacity e worker.resources.
+worker:
+  replicas: 2
+  # Pipelines ao mesmo tempo em cada worker.
+  capacity: 8
+  resources:
+    requests: { cpu: 500m, memory: 1Gi }
+    limits: { memory: 2Gi }
+  # No encerramento, o worker entrega o que está em andamento e solta os pipelines.
+  terminationGracePeriodSeconds: 60
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 10
+    # Porcentagem da CPU pedida em resources.
+    targetCPU: 70
+    # Outras medidas do HorizontalPodAutoscaler, como uma do Prometheus Adapter.
+    metrics: []
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  priorityClassName: ""
+
+# Só vale com sqlite.
+persistence:
+  size: 5Gi
+  storageClass: ""
+  accessModes: [ReadWriteOnce]
+
+# Um pod por vez sai durante a manutenção de um nó.
+podDisruptionBudget:
+  enabled: true
+
+serviceAccount:
+  # Vazio usa o nome da instalação.
+  name: ""
+  # A identidade da nuvem para S3, GCS e BigQuery: iam.gke.io/gcp-service-account ou eks.amazonaws.com/role-arn.
+  annotations: {}
+
+service:
+  type: ClusterIP
+  port: 80
+  # Só para o tipo NodePort. Vazio deixa o Kubernetes escolher.
+  nodePort: null
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: pipedeck.example.com
+  # Nome de um Secret com o certificado.
+  tlsSecret: ""
+
+# Gateway API, no lugar do Ingress. O Gateway precisa existir.
+gateway:
+  enabled: false
+  hosts: []
+  # Exemplo: [{ name: publico, namespace: gateways, sectionName: https }]
+  parentRefs: []
+  annotations: {}
+
+# Redes dos proxies que ficam na frente do servidor. Só deles o Pipedeck aceita o endereço de quem pede.
+# Sem isso, todas as pessoas atrás do proxy dividem o mesmo limite de tentativas de senha.
+# Com ingress ou gateway, vazio aceita as redes privadas.
+trustedProxies: []
+
+networkPolicy:
+  enabled: true
+  # Quem pode abrir a tela e a API. Vazio: qualquer origem. Aceita os itens de "from" de uma NetworkPolicy.
+  httpFrom: []
+  # Quem pode ler as métricas. Vazio: qualquer pod do cluster.
+  metricsFrom: []
+  # Para onde os pods podem sair. Vazio não limita, porque cada conector tem um endereço.
+  # Quem edita um conector escolhe o endereço dele. Limite aqui o que um editor pode alcançar.
+  egress: []
+
+serviceMonitor:
+  enabled: false
+  interval: 30s
+  labels: {}
+
+# Regras de alerta, para quem usa o Prometheus Operator.
+prometheusRule:
+  enabled: false
+  labels: {}
+
+# Painel do Grafana em um ConfigMap, para o sidecar que lê a marca abaixo.
+dashboard:
+  enabled: false
+  labels: { grafana_dashboard: "1" }
+  annotations: {}
+
+# Coletor OTLP por HTTP, como http://jaeger.observability:4318. Vazio desliga os rastros.
+otlpEndpoint: ""
+logLevel: info
+
+extraEnv: []
+
+# Objetos que entram e saem junto com a instalação, como um certificado gerenciado pela nuvem.
+# Cada item é um objeto ou um texto com o objeto. Os dois podem usar os valores do chart, como {{ .Values.ingress.host }}.
+extraObjects: []
+
+# Certificados do ACM, para os valores do EKS em deploy/cloud/aws.yaml.
+certificateArns: []

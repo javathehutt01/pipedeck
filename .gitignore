@@ -1,0 +1,31 @@
+/target/
+/dist/
+/data/
+web/node_modules/
+web/dist/*
+!web/dist/.gitkeep
+web/test-results/
+web/playwright-report/
+
+# estado local: tem a chave mestra e o banco
+*.db
+*.db-shm
+*.db-wal
+*.key
+.env
+.env.*
+!.env.example
+
+.DS_Store
+.idea/
+.vscode/
+.claude/settings.local.json
+
+# o estado do Terraform guarda a senha do banco
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+
+# Python
+__pycache__/
