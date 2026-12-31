@@ -17,7 +17,7 @@ Esta versão não lê o estado da versão 0.1. Crie os conectores e os pipelines
 * Conectores separados em entrada e saída, e um mapa que liga os dois lados.
 * Painel de administração, com pessoas, perfis, tokens, auditoria e workers.
 * Workers separados do servidor, que dividem os pipelines e assumem os de quem caiu.
-* Uma imagem para amd64 e arm64, com assinatura e SBOM.
+* Uma imagem de 185 MB, sem root e sem shell. Você monta a sua a partir do repositório.
 * Módulos do Terraform para ECS Fargate e Cloud Run, além de EKS e GKE.
 * A identidade visual do cortisol.sh, com o Corti.
 

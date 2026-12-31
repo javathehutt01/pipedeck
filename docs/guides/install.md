@@ -11,14 +11,23 @@ O Pipedeck é um binário só. Ele guarda cadastros, posições e histórico em 
 
 Para AWS e Google Cloud, siga o guia de [nuvem](cloud.md).
 
+O projeto ainda não publica imagem nem binário. Monte o seu a partir do repositório:
+
+```sh
+git clone https://github.com/javathehutt01/pipedeck.git
+cd pipedeck
+```
+
 ## Um contêiner
 
 ```sh
+docker build -t pipedeck:local .
 docker run -d --name pipedeck --restart unless-stopped \
-  -p 127.0.0.1:8090:8090 -v pipedeck:/data \
-  ghcr.io/javathehutt01/pipedeck:VERSAO
+  -p 127.0.0.1:8090:8090 -v pipedeck:/data pipedeck:local
 docker logs pipedeck
 ```
+
+A primeira construção demora e usa até 15 GB de disco. Se faltar memória, acrescente `--build-arg CARGO_BUILD_JOBS=2`.
 
 1. Abra <http://localhost:8090>.
 2. Copie do log o código do primeiro acesso.
@@ -28,23 +37,32 @@ O volume `pipedeck` guarda tudo, também a chave mestra.
 
 ## O binário
 
-1. Baixe o arquivo do seu Linux na [página de versões](https://github.com/javathehutt01/pipedeck/releases).
-2. Confira a soma: `sha256sum --ignore-missing -c checksums.txt`.
-3. Extraia e execute:
+1. Instale o Rust, o Node e as bibliotecas da [página de contribuição](../../CONTRIBUTING.md#prepare-a-máquina).
+2. Compile com `make build`. A tela vai dentro do binário.
+3. Execute:
 
    ```sh
-   PIPEDECK_DATA_DIR=/var/lib/pipedeck ./pipedeck
+   PIPEDECK_DATA_DIR=/var/lib/pipedeck target/release/pipedeck
    ```
 
-Ele precisa de glibc 2.36 ou mais nova, como a do Debian 12 e a do Ubuntu 24.04.
+Você pode copiar o binário para outra máquina com o mesmo sistema e a mesma arquitetura.
 Nesse modo, o servidor só aceita pedidos da própria máquina. Para outro uso, mude `PIPEDECK_LISTEN` e ponha um proxy com TLS na frente.
 
 ## Kubernetes
 
+Publique a imagem em um registro que o cluster lê:
+
+```sh
+make publish REGISTRY=ghcr.io/sua-empresa TAG=v1
+```
+
+O comando compila para a arquitetura da sua máquina. O guia de [nuvem](cloud.md#2-publique-a-imagem) mostra como trocar.
+
 Para testar em um cluster, com um pod e um SQLite em um volume:
 
 ```sh
-helm install pipedeck oci://ghcr.io/javathehutt01/charts/pipedeck --namespace pipedeck --create-namespace
+helm install pipedeck deploy/chart --namespace pipedeck --create-namespace \
+  --set image.repository=ghcr.io/sua-empresa/pipedeck,image.tag=v1
 ```
 
 O Helm mostra como abrir a tela e onde ler o código do primeiro acesso.
@@ -60,7 +78,8 @@ Crie um Secret com quatro chaves e use `state=postgres`:
 | `admin-login`, `admin-password` | a primeira conta |
 
 ```sh
-helm install pipedeck oci://ghcr.io/javathehutt01/charts/pipedeck --namespace pipedeck --create-namespace \
+helm install pipedeck deploy/chart --namespace pipedeck --create-namespace \
+  --set image.repository=ghcr.io/sua-empresa/pipedeck,image.tag=v1 \
   --set state=postgres,secret.existingSecret=pipedeck
 ```
 

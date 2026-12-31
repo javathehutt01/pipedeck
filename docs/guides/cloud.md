@@ -43,8 +43,6 @@ No Google Cloud, use a pasta `gcp`, com `-var project=ID -var region=southameric
 
 ### 2. Publique a imagem
 
-Se o cluster lê o GHCR, pule este passo e use uma versão publicada no passo 3.
-
 O Terraform mostra em `next_steps` os comandos de acesso ao cluster e ao registro. Rode os dois e publique:
 
 ```sh
@@ -64,7 +62,7 @@ make deploy CLOUD=aws TAG=v1 KUBE_CONTEXT=pipedeck HOST=dados.empresa.com CERTIF
 |---|---|
 | `KUBE_CONTEXT` | o contexto do kubectl; o comando nunca usa o contexto atual sem você escrever |
 | `CLOUD` | `aws` ou `gcp`; sem ela, vale qualquer Kubernetes |
-| `REGISTRY`, `TAG` | de onde vem a imagem; sem registro, vale o GHCR do projeto |
+| `REGISTRY`, `TAG` | onde está a imagem que você publicou |
 | `DATABASE_URL` | endereço do Postgres; com `CLOUD`, vem do Terraform |
 | `HOST` | endereço público; sem ele, a tela só abre por um túnel |
 | `CERTIFICATE_ARN` | certificado do ACM, só na AWS |
@@ -81,9 +79,12 @@ Para atualizar, rode o mesmo comando com outra `TAG`. Ele mantém a chave mestra
 
 ## ECS Fargate
 
+Publique a imagem em um registro que o ECS lê, como o ECR da mesma conta, e informe o endereço e a versão:
+
 ```sh
 terraform -chdir=deploy/terraform/ecs init
-terraform -chdir=deploy/terraform/ecs apply -var region=sa-east-1 -var image_tag=VERSAO -var certificate_arn=arn:aws:acm:...
+terraform -chdir=deploy/terraform/ecs apply -var region=sa-east-1 \
+  -var image=CONTA.dkr.ecr.sa-east-1.amazonaws.com/pipedeck -var image_tag=v1 -var certificate_arn=arn:aws:acm:...
 ```
 
 1. Aponte o DNS do seu endereço para a saída `balancer`.
@@ -95,12 +96,12 @@ Para um conector do S3 usar a identidade da tarefa, informe as políticas em `ta
 
 ## Cloud Run
 
-O Cloud Run não lê imagens do GHCR. Copie a imagem para o Artifact Registry e informe o endereço:
+O Cloud Run não lê imagens do GHCR. Publique a imagem no Artifact Registry e informe o endereço:
 
 ```sh
 terraform -chdir=deploy/terraform/cloudrun init
 terraform -chdir=deploy/terraform/cloudrun apply -var project=ID -var region=southamerica-east1 \
-  -var image=southamerica-east1-docker.pkg.dev/ID/pipedeck/pipedeck:VERSAO
+  -var image=southamerica-east1-docker.pkg.dev/ID/pipedeck/pipedeck:v1
 ```
 
 O servidor vira um serviço, com uma instância sempre no ar, porque a agenda roda nele.

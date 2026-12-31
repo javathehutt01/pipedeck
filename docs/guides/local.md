@@ -44,7 +44,7 @@ As outras são `SOURCE_PORT`, `SOURCE_MYSQL_PORT`, `TARGET_PORT`, `KAFKA_PORT`, 
 `MONGO_PORT`, `PROMETHEUS_PORT`, `GRAFANA_PORT` e `JAEGER_PORT`.
 
 A compilação dentro do Docker usa muita memória. Se ela cair, limite as tarefas com `CARGO_BUILD_JOBS=2 make up`.
-Para não compilar, use uma imagem publicada: `PIPEDECK_IMAGE=ghcr.io/javathehutt01/pipedeck:VERSAO docker compose up -d --no-build`.
+Para não compilar de novo, use uma imagem que você já montou: `PIPEDECK_IMAGE=pipedeck:local docker compose up -d --no-build`.
 
 ## Provar
 

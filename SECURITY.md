@@ -18,7 +18,6 @@ Só a última versão recebe correções.
 * Uma conta pedida na tela de entrada só funciona depois que um admin aprova.
 * A auditoria guarda quem fez o quê, com o antes e o depois.
 * A imagem roda sem root, sem shell e com o sistema de arquivos só de leitura.
-* A imagem de cada versão tem assinatura, SBOM e a prova de onde nasceu.
 
 ## O que fica com você
 
@@ -31,6 +30,9 @@ Só a última versão recebe correções.
 * **Métricas:** a porta de métricas não pede senha. Ela mostra nomes de pipelines. Não abra a porta para a internet.
 
 ## Confira uma imagem
+
+O projeto ainda não publica imagens. Uma versão lançada pelo GitHub Actions sai com assinatura, SBOM e a prova de onde nasceu.
+Confira assim:
 
 ```sh
 cosign verify ghcr.io/javathehutt01/pipedeck:VERSAO \
