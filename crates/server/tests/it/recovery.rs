@@ -10,7 +10,7 @@ use pipedeck_core::{
     Error, ErrorKind,
     api::PipelineAction,
     driver::Tuning,
-    model::{AccessRole, LoadState, Phase, Pipeline, PipelineSpec, Role, SyncMode, VerificationState, Want},
+    model::{AccessRole, LoadState, Phase, Pipeline, PipelineSpec, Rates, Role, SyncMode, VerificationState, Want},
 };
 use pipedeck_engine::testkit::Point;
 use pipedeck_server::{Mode, db::Get};
@@ -193,15 +193,18 @@ async fn um_pipeline_quieto_quase_nao_escreve_no_estado() {
         p.status.phase == Phase::Running && p.status.load.as_ref().is_some_and(|l| l.state == LoadState::Done)
     })
     .await;
-    // A taxa olha os últimos 5 s. Depois disso, nada mais muda.
-    tokio::time::sleep(Duration::from_millis(5500)).await;
-    let mut seen = std::collections::BTreeSet::new();
-    let until = std::time::Instant::now() + Duration::from_secs(3);
-    while std::time::Instant::now() < until {
-        seen.insert(count(&lab, "SELECT changed_at AS n FROM statuses").await);
+    // A taxa olha os últimos 5 s. Enquanto ela cai, há uma gravação por medida. Depois do zero, nada mais muda.
+    // A espera conta leituras, e não segundos: uma pausa da máquina para o worker e o teste juntos.
+    let (mut writes, mut same, mut last) = (0, 0, 0);
+    let until = std::time::Instant::now() + Duration::from_secs(40);
+    while same < 300 || lab.get(&admin, &id).await.status.rates != Rates::default() {
+        assert!(std::time::Instant::now() < until, "ainda grava depois de {writes} gravações");
+        let now = count(&lab, "SELECT changed_at AS n FROM statuses").await;
+        (writes, same) = if now == last { (writes, same + 1) } else { (writes + 1, 0) };
+        last = now;
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    assert!((2..=4).contains(&seen.len()), "{} gravações em 3 s", seen.len());
+    assert!(writes <= 15, "{writes} gravações até a taxa chegar a zero");
     process.stop().await;
 }
 

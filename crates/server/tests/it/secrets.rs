@@ -40,6 +40,9 @@ async fn nenhum_segredo_aparece_em_lugar_nenhum() {
     let output = tracing_subscriber::fmt::layer().with_ansi(false).with_writer(log.clone());
     let filter = tracing_subscriber::EnvFilter::new("trace,hyper=off");
     let _guard = tracing::subscriber::set_default(tracing_subscriber::registry().with(filter).with(output));
+    // Com um assinante só, a primeira thread que passa por uma linha de log decide se ela existe para o processo inteiro, e
+    // os outros testes não têm assinante. Com dois, o tracing pergunta a todos.
+    let _second = tracing::Dispatch::new(tracing_subscriber::registry());
 
     let lab = Lab::new().await;
     let admin = lab.admin().await;
